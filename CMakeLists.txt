@@ -25,7 +25,7 @@ target_compile_options (t8gui_warnings INTERFACE -Wall -Wextra -Wpedantic)
 
 add_subdirectory (src)
 
-if (T8GUI_BUILD_FRONTEND)
+if (T8GUI_BUILD_FRONTEND AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/frontend/CMakeLists.txt)
   add_subdirectory (frontend)
 endif ()
 
