@@ -1,0 +1,32 @@
+# Build trees
+/build*/
+/_deps/
+/install/
+CMakeUserPresets.json
+compile_commands.json
+
+# Frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/.vite/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+*:Zone.Identifier
+
+# Runtime artifacts
+*.vtu
+*.pvtu
+*.vtk
+/t8gui-session-*/
