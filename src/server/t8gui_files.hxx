@@ -1,0 +1,94 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+/** \file t8gui_files.hxx
+ * Server-side file access: the data directories the browser may see, uploads, inspection of mesh files and
+ * conversion/meshing with gmsh.
+ */
+
+#pragma once
+
+#include "t8gui_events.hxx"
+
+#include <nlohmann/json.hpp>
+
+#include <mutex>
+#include <string>
+#include <vector>
+
+class t8gui_files {
+ public:
+  /** \param roots        Directories the browser may browse and open files from.
+   *  \param session_dir  Private directory of this server run (uploads, converted files, exports).
+   *  \param gmsh         Path of the gmsh executable, or empty if gmsh is not available. */
+  t8gui_files (std::vector<std::string> roots, std::string session_dir, std::string gmsh, t8gui_events &events);
+
+  /** Canonicalize \a path and check that it lies inside a data root or the session directory. */
+  bool
+  resolve (const std::string &path, std::string &resolved, std::string &error) const;
+
+  /** The data roots and the upload directory. */
+  nlohmann::json
+  roots () const;
+
+  /** Directory listing: {path, parent, entries: [{name, path, type, size, mtime}]}. */
+  bool
+  list (const std::string &path, nlohmann::json &result, std::string &error) const;
+
+  /** Store an uploaded file in the session directory; returns its path. */
+  bool
+  store_upload (const std::string &filename, const std::string &content, std::string &path, std::string &error);
+
+  /** Inspect a mesh file without reading it into t8code. For Gmsh files: format version, ASCII/binary,
+   * number of elements per dimension, element types, whether t8code can read it directly. */
+  nlohmann::json
+  sniff (const std::string &path) const;
+
+  /** Convert a Gmsh file to ASCII MSH 4.1 (optionally first order) with gmsh. */
+  bool
+  gmsh_convert (const std::string &input, bool first_order, std::string &output, std::string &error);
+
+  /** Mesh a geometry file (.geo, .step, .brep, ...) with gmsh into ASCII MSH 4.1. */
+  bool
+  gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, std::string &output,
+             std::string &error);
+
+  /** gmsh version string, empty if gmsh is not available. */
+  std::string
+  gmsh_version () const;
+
+  const std::string &
+  session_directory () const
+  {
+    return session_dir;
+  }
+
+  std::string
+  export_directory () const;
+
+ private:
+  std::string
+  unique_path (const std::string &directory, const std::string &name) const;
+
+  std::vector<std::string> data_roots;
+  std::string session_dir;
+  std::string gmsh_path;
+  std::string gmsh_version_string;
+  t8gui_events &events;
+  mutable std::mutex mutex;
+};

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# This file is part of t8gui, a web-based GUI for t8code. GPL-2.0-or-later.
+"""End-to-end test of the t8gui server API (standard library only).
+
+Usage: test_api.py --server <t8gui> --worker <t8gui-worker> --data <dir>
+"""
+
+import argparse
+import json
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+TOKEN = "integration-test-token"
+
+
+class Client:
+    def __init__(self, base):
+        self.base = base
+
+    def request(self, method, path, body=None, auth=True, extra_headers=None):
+        headers = {"Content-Type": "application/json"}
+        if auth:
+            headers["Authorization"] = "Bearer " + TOKEN
+            headers["X-T8GUI"] = "1"
+        headers.update(extra_headers or {})
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=300) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+        except urllib.error.URLError:
+            return 0, b""
+
+    def json(self, method, path, body=None, **kwargs):
+        status, data = self.request(method, path, body, **kwargs)
+        return status, json.loads(data)
+
+    def command(self, cmd, **args):
+        status, reply = self.json("POST", "/api/command", {"cmd": cmd, "args": args})
+        if not reply.get("ok"):
+            raise AssertionError(f"{cmd} failed: {reply.get('error')}")
+        return reply["result"]
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+    print("ok:", message)
+
+
+def wait_for(predicate, timeout, message):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if predicate():
+            return
+        time.sleep(0.2)
+    raise AssertionError("timed out: " + message)
+
+
+def decode_payload(data):
+    magic, version, header_size = struct.unpack("<4sII", data[:12])
+    header = json.loads(data[16:16 + header_size])
+    return magic, version, header
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--server", required=True)
+    parser.add_argument("--worker", required=True)
+    parser.add_argument("--data", required=True)
+    args = parser.parse_args()
+
+    port = free_port()
+    server = subprocess.Popen(
+        [args.server, "--port", str(port), "--strict-port", "--token", TOKEN, "--worker", args.worker,
+         "--data-dir", os.path.abspath(args.data), "--max-np", "4"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    client = Client(f"http://127.0.0.1:{port}")
+    rank_pids = []
+    try:
+        wait_for(lambda: client.request("GET", "/api/status", auth=False)[0] == 401, 30, "server up")
+        check(client.request("GET", "/api/status", auth=False)[0] == 401, "API requires the token")
+        status, _ = client.request("POST", "/api/command", {"cmd": "hello"},
+                                   extra_headers={"X-T8GUI": ""})
+        check(status == 403, "mutating requests need the X-T8GUI header")
+        check(client.request("GET", "/api/status", extra_headers={"Host": "evil.example"})[0] == 403,
+              "foreign Host headers are rejected")
+
+        _, reply = client.json("POST", "/api/session/start", {"np": 2})
+        check(reply["ok"] and reply["result"]["session"]["state"] == "running", "worker starts on 2 processes")
+        check(reply["result"]["session"]["t8code_version"] == "4.0.0-26.10", "worker reports t8code 4.0.0-26.10")
+        _, reply = client.json("POST", "/api/session/start", {"np": 99})
+        check(not reply["ok"], "too many processes are refused")
+
+        _, sources = client.json("GET", "/api/sources")
+        check(len(sources["result"]["examples"]) == 33, "example catalog is available")
+
+        cmesh = client.command("cmesh.example", example="hypercube", params={"eclass": "quad"})
+        forest = client.command("forest.uniform", cmesh=cmesh["id"], level=3)
+        check(forest["info"]["num_elements"] == 64 and forest["info"]["elements_per_rank"] == [32, 32],
+              "uniform level 3 quad forest on two ranks")
+        status, data = client.request("GET", f"/api/objects/{forest['id']}/mesh")
+        magic, version, header = decode_payload(data)
+        check(status == 200 and magic == b"T8GM" and header["num_cells"] == 64 and header["num_points"] == 81,
+              "binary mesh payload")
+        adapted = client.command("forest.adapt", forest=forest["id"],
+                                 criterion={"type": "selection", "action": "refine", "elements": [0, 63]})
+        check(adapted["info"]["num_elements"] == 70, "refine two selected elements")
+        element = client.command("object.element", id=adapted["id"], element=0)
+        check(element["level"] == 4 and element["shape"] == "quad", "element details")
+
+        msh = client.command("cmesh.msh", path=os.path.join(os.path.abspath(args.data),
+                                                            "circlesquare_hybrid_hole.msh"))
+        check(msh["info"]["num_trees"] == 196, "Gmsh file is read")
+        _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.msh", "args": {"path": "/etc/passwd"}})
+        check(not reply["ok"] and "not allowed" in reply["error"], "files outside the data directories are refused")
+
+        _, before = client.json("GET", "/api/objects")
+        counts = [o["info"]["num_elements"] for o in before["result"]]
+
+        _, reply = client.json("POST", "/api/session/start", {"np": 3, "replay": True})
+        check(reply["ok"] and reply["result"]["session"]["np"] == 3, "restart on 3 processes")
+        after = [o["info"]["num_elements"] for o in reply["result"]["objects"]]
+        check(after == counts, "replay reproduces the pipeline on another number of processes")
+
+        # Kill one rank: the job dies, the server notices and can restart and replay.
+        pids = reply["result"]["session"]["pids"]
+        os.kill(pids[-1], signal.SIGKILL)
+        wait_for(lambda: client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "crashed", 30,
+                 "crash detected")
+        print("ok: crash detected:", client.json("GET", "/api/status")[1]["result"]["session"]["message"])
+        _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
+        check(reply["ok"] and [o["info"]["num_elements"] for o in reply["result"]["objects"]] == counts,
+              "restart after a crash replays the pipeline")
+        rank_pids = reply["result"]["session"]["pids"]
+
+        _, state = client.json("GET", "/api/state")
+        check([e["cmd"] for e in state["result"]["journal"]] == ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh"],
+              "journal holds the four pipeline steps")
+    finally:
+        server.send_signal(signal.SIGTERM)
+        try:
+            output, _ = server.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            output, _ = server.communicate()
+            print(output)
+            raise AssertionError("server did not shut down")
+    check(server.returncode == 0, "server shuts down cleanly")
+    alive = [pid for pid in rank_pids if os.path.exists(f"/proc/{pid}")]
+    check(not alive, "no worker processes are left behind")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as error:
+        print("FAIL:", error)
+        sys.exit(1)

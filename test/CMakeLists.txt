@@ -25,3 +25,10 @@ if (T8GUI_BUILD_WORKER)
     set_tests_properties (worker_script_np${np} PROPERTIES PROCESSORS ${np} TIMEOUT 600)
   endforeach ()
 endif ()
+
+if (T8GUI_BUILD_WORKER AND T8GUI_BUILD_SERVER)
+  add_test (NAME server_api
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_api.py
+            --server $<TARGET_FILE:t8gui> --worker $<TARGET_FILE:t8gui-worker> --data ${CMAKE_CURRENT_SOURCE_DIR}/data)
+  set_tests_properties (server_api PROPERTIES PROCESSORS 3 TIMEOUT 600)
+endif ()

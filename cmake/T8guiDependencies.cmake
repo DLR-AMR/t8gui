@@ -17,7 +17,8 @@ option (T8GUI_T8CODE_ENABLE_OCC "Build the fetched t8code with OpenCASCADE (enab
 if (T8GUI_BUILD_SERVER OR T8GUI_BUILD_WORKER)
   FetchContent_Declare (nlohmann_json
     URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
-    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
   FetchContent_MakeAvailable (nlohmann_json)
 endif ()
 
@@ -31,7 +32,8 @@ if (T8GUI_BUILD_SERVER)
   set (HTTPLIB_INSTALL OFF CACHE BOOL "" FORCE)
   FetchContent_Declare (httplib
     URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.61.0.tar.gz
-    URL_HASH SHA256=f03bdb0bee4911d6db0335bc103f0f441ae70c527e993c1f4b3f177586b042d3)
+    URL_HASH SHA256=f03bdb0bee4911d6db0335bc103f0f441ae70c527e993c1f4b3f177586b042d3
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
   FetchContent_MakeAvailable (httplib)
 endif ()
 

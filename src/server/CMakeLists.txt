@@ -1,0 +1,13 @@
+find_package (Threads REQUIRED)
+
+add_executable (t8gui
+  t8gui_events.cxx
+  t8gui_files.cxx
+  t8gui_http.cxx
+  t8gui_process.cxx
+  t8gui_server_main.cxx
+  t8gui_session.cxx)
+target_link_libraries (t8gui PRIVATE t8gui_common httplib::httplib nlohmann_json::nlohmann_json Threads::Threads
+                                     t8gui_warnings)
+target_compile_definitions (t8gui PRIVATE T8GUI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+install (TARGETS t8gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT t8gui)
