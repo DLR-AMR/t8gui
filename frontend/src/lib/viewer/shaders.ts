@@ -52,7 +52,9 @@ void main() {
   float w = max(fwidth(d), 1e-6);
   float width = selected ? max(edgeWidth, 2.0) : edgeWidth;
   float edge = 1.0 - smoothstep(width * w * 0.5, width * w * 0.5 + w, d);
-  float amount = selected ? edge : showEdges * edge;
+  // Faces only a few pixels wide would be all edge: fade the edges out there (w ~ 1 / face size in pixels).
+  float density = clamp((0.3 - w) / 0.18, 0.0, 1.0);
+  float amount = selected ? edge : showEdges * edge * density;
   color = mix(color, selected ? selectionColor : edgeColor, amount);
   fragColor = vec4(color, opacity);
 }`;

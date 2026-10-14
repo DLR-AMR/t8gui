@@ -242,7 +242,7 @@ export class Viewer {
 
   set2d(locked: boolean) {
     this.controller.lock2d = locked;
-    if (locked) this.setView('+z');
+    if (locked) this.setView('-z');
   }
 
   /** Turn the view towards a cell and rotate about it from now on. */

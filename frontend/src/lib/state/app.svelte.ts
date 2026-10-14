@@ -295,7 +295,7 @@ class AppState {
         if (fitAfter) {
           // Flat meshes are easiest to read from above.
           const flat = Math.abs(mesh.bbox[5] - mesh.bbox[2]) <= 1e-9 * Math.max(1, Math.abs(mesh.bbox[3] - mesh.bbox[0]), Math.abs(mesh.bbox[4] - mesh.bbox[1]));
-          if (mesh.dim <= 2 && flat) this.viewer.setView('+z');
+          if (mesh.dim <= 2 && flat) this.viewer.setView('-z');
           else this.viewer.fit();
         }
       }
