@@ -58,11 +58,29 @@ if (T8GUI_BUILD_WORKER)
     # t8code always fetches googletest; keep it out of our install tree.
     set (INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set (BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+    # Download t8code without adding it yet (SOURCE_SUBDIR has no CMakeLists.txt).
     FetchContent_Declare (t8code
       GIT_REPOSITORY https://github.com/DLR-AMR/t8code.git
       GIT_TAG ${T8GUI_T8CODE_GIT_TAG}
-      GIT_SHALLOW TRUE)
+      GIT_SHALLOW TRUE
+      SOURCE_SUBDIR t8gui-populate-only)
     FetchContent_MakeAvailable (t8code)
+    # t8code fetches libsc, p4est and googletest shallow at pinned commits. A shallow clone of a commit only works
+    # while the commit is a branch tip, so declare them non-shallow first; the first declaration wins.
+    file (READ "${t8code_SOURCE_DIR}/cmake/thirdparty.json" t8gui_thirdparty_json)
+    string (JSON t8gui_thirdparty_count LENGTH "${t8gui_thirdparty_json}" thirdparty)
+    math (EXPR t8gui_thirdparty_last "${t8gui_thirdparty_count} - 1")
+    foreach (index RANGE ${t8gui_thirdparty_last})
+      string (JSON dep_name GET "${t8gui_thirdparty_json}" thirdparty ${index} name)
+      string (JSON dep_url GET "${t8gui_thirdparty_json}" thirdparty ${index} source url)
+      string (JSON dep_ref GET "${t8gui_thirdparty_json}" thirdparty ${index} source ref)
+      FetchContent_Declare (${dep_name} GIT_REPOSITORY ${dep_url} GIT_TAG ${dep_ref} GIT_SHALLOW FALSE)
+    endforeach ()
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
+      add_subdirectory (${t8code_SOURCE_DIR} ${t8code_BINARY_DIR} EXCLUDE_FROM_ALL SYSTEM)
+    else ()
+      add_subdirectory (${t8code_SOURCE_DIR} ${t8code_BINARY_DIR} EXCLUDE_FROM_ALL)
+    endif ()
     # t8code is usually compiled with mpicxx. With a plain C++ compiler its sources would pull in the deprecated
     # MPI C++ bindings via mpi.h and then require libmpi_cxx; skip them, t8code only uses the C API.
     target_compile_definitions (T8 PRIVATE OMPI_SKIP_MPICXX=1 MPICH_SKIP_MPICXX=1)
