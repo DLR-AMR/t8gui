@@ -13,6 +13,29 @@ set (T8GUI_T8CODE_GIT_TAG "v4.0.0-26.10" CACHE STRING "t8code release fetched wh
 option (T8GUI_T8CODE_ENABLE_VTK "Build the fetched t8code with VTK (enables the VTK reader)" OFF)
 option (T8GUI_T8CODE_ENABLE_OCC "Build the fetched t8code with OpenCASCADE (enables CAD geometry)" OFF)
 
+# ---- nlohmann/json (server and worker) ----
+if (T8GUI_BUILD_SERVER OR T8GUI_BUILD_WORKER)
+  FetchContent_Declare (nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+  FetchContent_MakeAvailable (nlohmann_json)
+endif ()
+
+# ---- cpp-httplib (server) ----
+if (T8GUI_BUILD_SERVER)
+  # Plain HTTP on localhost: no TLS or compression backends.
+  set (HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+  set (HTTPLIB_USE_ZLIB_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+  set (HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+  set (HTTPLIB_USE_ZSTD_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+  set (HTTPLIB_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare (httplib
+    URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.61.0.tar.gz
+    URL_HASH SHA256=f03bdb0bee4911d6db0335bc103f0f441ae70c527e993c1f4b3f177586b042d3)
+  FetchContent_MakeAvailable (httplib)
+endif ()
+
+# ---- t8code (worker) ----
 if (T8GUI_BUILD_WORKER)
   if (T8GUI_T8CODE_PROVIDER STREQUAL "FETCH")
     message (STATUS "t8gui: building t8code ${T8GUI_T8CODE_GIT_TAG} from source")

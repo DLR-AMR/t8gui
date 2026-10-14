@@ -1,0 +1,77 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+/** \file t8gui_sources.hxx
+ * Everything that creates a cmesh: t8code's example meshes, Gmsh files, p4est connectivities and VTK files.
+ *
+ * Each source has a validation function that runs on rank 0 before the command is broadcast (it fills in
+ * defaults and rejects anything that would make t8code abort or misbehave) and a construction function that
+ * runs collectively on all ranks.
+ */
+
+#pragma once
+
+#include "t8gui_worker.hxx"
+
+#include <string>
+
+/** The catalog of example cmeshes with their parameters, as sent to the GUI. */
+t8gui_json
+t8gui_example_catalog ();
+
+/** The catalog of p4est/p8est built-in connectivities. */
+t8gui_json
+t8gui_p4est_catalog ();
+
+/** Validate and complete the parameters of an example. Non-collective.
+ * \param [in]     example  Id of the example.
+ * \param [in,out] params   Parameters; missing ones are filled with defaults.
+ * \param [out]    error    Reason for rejection.
+ * \return true if the example can be built.
+ */
+bool
+t8gui_example_validate (const std::string &example, t8gui_json &params, std::string &error);
+
+/** Build an example cmesh from validated parameters. Collective. */
+t8_cmesh_t
+t8gui_example_build (const t8gui_worker &worker, const std::string &example, const t8gui_json &params);
+
+/** Read a Gmsh file (ASCII MSH 4.x). Only rank 0 parses the file; failure is reported on all ranks.
+ * \return the cmesh or nullptr. Collective. */
+t8_cmesh_t
+t8gui_msh_read (const std::string &path, int dim, bool use_cad, sc_MPI_Comm comm);
+
+/** Validate a p4est/p8est connectivity name. Non-collective. */
+bool
+t8gui_p4est_validate (const std::string &name, int dim, std::string &error);
+
+/** Build a cmesh from a p4est (dim 2) or p8est (dim 3) built-in connectivity. Collective. */
+t8_cmesh_t
+t8gui_p4est_build (const std::string &name, int dim, sc_MPI_Comm comm);
+
+/** Whether the linked t8code can read VTK files. */
+bool
+t8gui_have_vtk ();
+
+/** Whether the linked t8code supports CAD geometries. */
+bool
+t8gui_have_occ ();
+
+/** Read a VTK file (.vtu, .vtp, .pvtu, .pvtp) if t8code was built with VTK. Collective. */
+t8_cmesh_t
+t8gui_vtk_read (const t8gui_worker &worker, const std::string &path);

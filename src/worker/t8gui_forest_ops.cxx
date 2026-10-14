@@ -1,0 +1,493 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+#include "t8gui_forest_ops.hxx"
+
+#include <t8_forest/t8_forest_geometrical.h>
+#include <t8_forest/t8_forest_subelement.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace
+{
+
+enum class criterion_type { selection, sphere, plane, level_below, random, all };
+
+/** Everything the adapt callback needs. Lives on the stack of \ref t8gui_forest_adapt during commit. */
+struct adapt_data
+{
+  criterion_type type = criterion_type::all;
+  int action = 1;                    /**< 1 refine, -1 coarsen, -2 remove (selection and all). */
+  std::vector<t8_gloidx_t> elements; /**< Sorted global ids (selection). */
+  double center[3] = { 0, 0, 0 };    /**< Sphere center. */
+  double radius = 0;                 /**< Sphere radius. */
+  bool surface = true;               /**< Sphere: refine elements cut by the surface (true) or inside it. */
+  double point[3] = { 0, 0, 0 };     /**< A point on the plane. */
+  double normal[3] = { 0, 0, 1 };    /**< Unit plane normal. */
+  int target_level = 0;              /**< level_below: refine elements below this level. */
+  double probability = 0.5;          /**< random: refinement probability. */
+  uint64_t seed = 0;                 /**< random: seed, combined with the global element id. */
+  bool coarsen_elsewhere = false;    /**< Geometric criteria: coarsen families that do not match. */
+  int max_level = 0;                 /**< Never refine beyond this level. */
+  t8_gloidx_t first_gid = 0;         /**< First global leaf id of forest_from on this rank. */
+};
+
+uint64_t
+splitmix64 (uint64_t x)
+{
+  x += 0x9e3779b97f4a7c15ull;
+  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+  x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+  return x ^ (x >> 31);
+}
+
+bool
+contains (const std::vector<t8_gloidx_t> &sorted, t8_gloidx_t gid)
+{
+  return std::binary_search (sorted.begin (), sorted.end (), gid);
+}
+
+/** Does the element match a geometric criterion (sphere or plane)? */
+bool
+geometric_match (const adapt_data &data, t8_forest_t forest_from, t8_locidx_t which_tree, const t8_element_t *element)
+{
+  double centroid[3];
+  t8_forest_element_centroid (forest_from, which_tree, element, centroid);
+  const double half_diam = 0.5 * t8_forest_element_diam (forest_from, which_tree, element);
+  if (data.type == criterion_type::sphere) {
+    const double dist = std::sqrt ((centroid[0] - data.center[0]) * (centroid[0] - data.center[0])
+                                   + (centroid[1] - data.center[1]) * (centroid[1] - data.center[1])
+                                   + (centroid[2] - data.center[2]) * (centroid[2] - data.center[2]));
+    return data.surface ? std::fabs (dist - data.radius) <= half_diam : dist < data.radius;
+  }
+  const double signed_distance = (centroid[0] - data.point[0]) * data.normal[0]
+                                 + (centroid[1] - data.point[1]) * data.normal[1]
+                                 + (centroid[2] - data.point[2]) * data.normal[2];
+  return std::fabs (signed_distance) <= half_diam;
+}
+
+int
+adapt_callback (t8_forest_t forest, t8_forest_t forest_from, t8_locidx_t which_tree, const t8_eclass_t tree_class,
+                t8_locidx_t lelement_id, const t8_scheme_c *scheme, const int is_family, const int num_elements,
+                t8_element_t *elements[])
+{
+  const adapt_data &data = *static_cast<const adapt_data *> (t8_forest_get_user_data (forest));
+  const int level = scheme->element_get_level (tree_class, elements[0]);
+  const bool may_refine = level < data.max_level;
+
+  switch (data.type) {
+  case criterion_type::selection: {
+    const t8_gloidx_t gid = data.first_gid + t8_forest_get_tree_element_offset (forest_from, which_tree) + lelement_id;
+    if (!contains (data.elements, gid)) {
+      return 0;
+    }
+    if (data.action == 1) {
+      return may_refine ? 1 : 0;
+    }
+    if (data.action == -2) {
+      return -2;
+    }
+    /* Coarsen only if the whole family is selected. */
+    if (!is_family || level == 0) {
+      return 0;
+    }
+    for (int i = 1; i < num_elements; ++i) {
+      if (!contains (data.elements, gid + i)) {
+        return 0;
+      }
+    }
+    return -1;
+  }
+  case criterion_type::random: {
+    const t8_gloidx_t gid = data.first_gid + t8_forest_get_tree_element_offset (forest_from, which_tree) + lelement_id;
+    const double u
+      = static_cast<double> (splitmix64 (data.seed ^ splitmix64 (static_cast<uint64_t> (gid))) >> 11) * 0x1.0p-53;
+    return (u < data.probability && may_refine) ? 1 : 0;
+  }
+  case criterion_type::level_below:
+    return (level < data.target_level && may_refine) ? 1 : 0;
+  case criterion_type::all:
+    if (data.action == 1) {
+      return may_refine ? 1 : 0;
+    }
+    return (is_family && level > 0) ? -1 : 0;
+  case criterion_type::sphere:
+  case criterion_type::plane:
+    if (geometric_match (data, forest_from, which_tree, elements[0])) {
+      return may_refine ? 1 : 0;
+    }
+    if (data.coarsen_elsewhere && is_family && level > 0) {
+      for (int i = 0; i < num_elements; ++i) {
+        if (geometric_match (data, forest_from, which_tree, elements[i])) {
+          return 0;
+        }
+      }
+      return -1;
+    }
+    return 0;
+  }
+  return 0;
+}
+
+bool
+read_vector3 (const t8gui_json &value, double out[3])
+{
+  if (!value.is_array () || value.size () != 3) {
+    return false;
+  }
+  for (int i = 0; i < 3; ++i) {
+    if (!value[i].is_number () || !std::isfinite (value[i].get<double> ())) {
+      return false;
+    }
+    out[i] = value[i].get<double> ();
+  }
+  return true;
+}
+
+/** Maximum refinement level of \a scheme over the tree classes present in the forest/cmesh info. */
+int
+max_level_for (t8gui_worker &worker, t8gui_scheme_kind kind, const t8gui_json &tree_classes)
+{
+  const t8_scheme *scheme = worker.scheme (kind);
+  int max_level = 64;
+  for (int ec = 0; ec < T8_ECLASS_COUNT; ++ec) {
+    if (tree_classes.at (ec).get<long long> () > 0) {
+      max_level = std::min (max_level, scheme->get_maxlevel (static_cast<t8_eclass_t> (ec)));
+    }
+  }
+  return max_level;
+}
+
+/** Partition a forest so that families are not split between processes (required for deterministic
+ * coarsening). Consumes nothing: takes its own reference of \a from. */
+t8_forest_t
+partition_for_coarsening (t8_forest_t from)
+{
+  t8_forest_t forest;
+  t8_forest_init (&forest);
+  t8_forest_ref (from);
+  t8_forest_set_partition (forest, from, 1);
+  t8_forest_commit (forest);
+  return forest;
+}
+
+}  // namespace
+
+bool
+t8gui_uniform_validate (t8gui_worker &worker, const t8gui_object &cmesh, t8gui_scheme_kind scheme_kind, int level,
+                        long long &estimate, std::string &error)
+{
+  const t8gui_json &tree_classes = cmesh.info.at ("tree_classes");
+  const int max_level = max_level_for (worker, scheme_kind, tree_classes);
+  if (level < 0 || level > max_level) {
+    error = "level must be in [0, " + std::to_string (max_level) + "] for this mesh and scheme";
+    return false;
+  }
+  const t8_scheme *scheme = worker.scheme (scheme_kind);
+  long double total = 0;
+  for (int ec = 0; ec < T8_ECLASS_COUNT; ++ec) {
+    const long long trees = tree_classes.at (ec).get<long long> ();
+    if (trees > 0) {
+      total += static_cast<long double> (trees)
+               * static_cast<long double> (scheme->count_leaves_from_root (static_cast<t8_eclass_t> (ec), level));
+    }
+  }
+  estimate = total > 9.0e18L ? static_cast<long long> (9.0e18) : static_cast<long long> (total);
+  if (total > static_cast<long double> (worker.max_elements)) {
+    error = "a uniform level " + std::to_string (level) + " forest would have " + std::to_string (estimate)
+            + " elements, more than the limit of " + std::to_string (worker.max_elements)
+            + " (start the server with a higher --max-elements to allow this)";
+    return false;
+  }
+  return true;
+}
+
+t8_forest_t
+t8gui_forest_uniform (t8gui_worker &worker, t8_cmesh_t cmesh, t8gui_scheme_kind scheme, int level, bool ghost)
+{
+  t8_cmesh_ref (cmesh);
+  return t8_forest_new_uniform (cmesh, worker.scheme_reference (scheme), level, ghost ? 1 : 0, worker.comm);
+}
+
+bool
+t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args, std::string &error)
+{
+  if (!args.contains ("criterion") || !args["criterion"].is_object ()) {
+    error = "missing criterion";
+    return false;
+  }
+  t8gui_json &criterion = args["criterion"];
+  const std::string type = criterion.value ("type", "");
+  const int current_max = forest.info.at ("max_level").get<int> ();
+  const int scheme_max = max_level_for (worker, forest.scheme, forest.info.at ("tree_classes"));
+
+  const bool recursive = args.value ("recursive", false);
+  int max_level = args.contains ("max_level") && args["max_level"].is_number_integer () ? args["max_level"].get<int> ()
+                                                                                        : current_max + 1;
+  if (max_level < 0 || max_level > scheme_max) {
+    error = "max_level must be in [0, " + std::to_string (scheme_max) + "]";
+    return false;
+  }
+
+  t8gui_json normalized = { { "type", type } };
+  bool coarsens = false;
+  if (type == "selection") {
+    const std::string action = criterion.value ("action", "refine");
+    if (action != "refine" && action != "coarsen" && action != "remove") {
+      error = "selection action must be refine, coarsen or remove";
+      return false;
+    }
+    if (!criterion.contains ("elements") || !criterion["elements"].is_array ()) {
+      error = "selection needs an array of element ids";
+      return false;
+    }
+    const long long num_elements = forest.info.at ("num_elements").get<long long> ();
+    std::vector<long long> ids;
+    ids.reserve (criterion["elements"].size ());
+    for (const t8gui_json &id : criterion["elements"]) {
+      if (!id.is_number_integer () || id.get<long long> () < 0 || id.get<long long> () >= num_elements) {
+        error = "element ids must be integers in [0, " + std::to_string (num_elements) + ")";
+        return false;
+      }
+      ids.push_back (id.get<long long> ());
+    }
+    std::sort (ids.begin (), ids.end ());
+    ids.erase (std::unique (ids.begin (), ids.end ()), ids.end ());
+    normalized["action"] = action;
+    normalized["elements"] = ids;
+    coarsens = action == "coarsen";
+  }
+  else if (type == "sphere") {
+    double center[3];
+    if (!read_vector3 (criterion.value ("center", t8gui_json ()), center)) {
+      error = "sphere needs a center [x, y, z]";
+      return false;
+    }
+    const double radius = criterion.value ("radius", -1.0);
+    if (!(radius > 0)) {
+      error = "sphere needs a positive radius";
+      return false;
+    }
+    const std::string region = criterion.value ("region", "surface");
+    if (region != "surface" && region != "inside") {
+      error = "sphere region must be surface or inside";
+      return false;
+    }
+    normalized["center"] = { center[0], center[1], center[2] };
+    normalized["radius"] = radius;
+    normalized["region"] = region;
+    normalized["coarsen_elsewhere"] = criterion.value ("coarsen_elsewhere", false);
+    coarsens = normalized["coarsen_elsewhere"].get<bool> ();
+  }
+  else if (type == "plane") {
+    double point[3], normal[3];
+    if (!read_vector3 (criterion.value ("point", t8gui_json ()), point)
+        || !read_vector3 (criterion.value ("normal", t8gui_json ()), normal)) {
+      error = "plane needs a point and a normal [x, y, z]";
+      return false;
+    }
+    const double length = std::sqrt (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+    if (!(length > 0)) {
+      error = "plane normal must not be zero";
+      return false;
+    }
+    normalized["point"] = { point[0], point[1], point[2] };
+    normalized["normal"] = { normal[0] / length, normal[1] / length, normal[2] / length };
+    normalized["coarsen_elsewhere"] = criterion.value ("coarsen_elsewhere", false);
+    coarsens = normalized["coarsen_elsewhere"].get<bool> ();
+  }
+  else if (type == "level_below") {
+    const int level = criterion.value ("level", -1);
+    if (level < 0 || level > scheme_max) {
+      error = "level_below needs a level in [0, " + std::to_string (scheme_max) + "]";
+      return false;
+    }
+    normalized["level"] = level;
+    if (!args.contains ("max_level")) {
+      max_level = level;
+    }
+  }
+  else if (type == "random") {
+    const double probability = criterion.value ("probability", -1.0);
+    if (!(probability >= 0 && probability <= 1)) {
+      error = "random needs a probability in [0, 1]";
+      return false;
+    }
+    normalized["probability"] = probability;
+    normalized["seed"] = criterion.value ("seed", 0);
+  }
+  else if (type == "all") {
+    const std::string action = criterion.value ("action", "refine");
+    if (action != "refine" && action != "coarsen") {
+      error = "all: action must be refine or coarsen";
+      return false;
+    }
+    normalized["action"] = action;
+    coarsens = action == "coarsen";
+  }
+  else {
+    error = "unknown criterion '" + type + "'";
+    return false;
+  }
+
+  if (recursive && (type == "selection" || type == "random")) {
+    error = "selection and random criteria can not be applied recursively";
+    return false;
+  }
+  if (recursive && coarsens) {
+    error = "coarsening criteria can not be applied recursively";
+    return false;
+  }
+  if (recursive && type != "level_below" && max_level > current_max + 10) {
+    error = "recursive refinement is limited to 10 levels beyond the current maximum level";
+    return false;
+  }
+  args["criterion"] = normalized;
+  args["recursive"] = recursive;
+  args["max_level"] = max_level;
+  args["balance"] = args.value ("balance", false);
+  args["partition"] = args.value ("partition", false);
+  args["ghost"] = args.value ("ghost", true);
+  return true;
+}
+
+t8_forest_t
+t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const t8gui_json &args)
+{
+  const t8gui_json &criterion = args.at ("criterion");
+  const std::string type = criterion.at ("type").get<std::string> ();
+
+  adapt_data data;
+  data.max_level = args.at ("max_level").get<int> ();
+  if (type == "selection") {
+    data.type = criterion_type::selection;
+    const std::string action = criterion.at ("action").get<std::string> ();
+    data.action = action == "refine" ? 1 : (action == "coarsen" ? -1 : -2);
+    data.elements = criterion.at ("elements").get<std::vector<t8_gloidx_t>> ();
+  }
+  else if (type == "sphere") {
+    data.type = criterion_type::sphere;
+    for (int i = 0; i < 3; ++i) {
+      data.center[i] = criterion.at ("center")[i].get<double> ();
+    }
+    data.radius = criterion.at ("radius").get<double> ();
+    data.surface = criterion.at ("region").get<std::string> () == "surface";
+    data.coarsen_elsewhere = criterion.at ("coarsen_elsewhere").get<bool> ();
+  }
+  else if (type == "plane") {
+    data.type = criterion_type::plane;
+    for (int i = 0; i < 3; ++i) {
+      data.point[i] = criterion.at ("point")[i].get<double> ();
+      data.normal[i] = criterion.at ("normal")[i].get<double> ();
+    }
+    data.coarsen_elsewhere = criterion.at ("coarsen_elsewhere").get<bool> ();
+  }
+  else if (type == "level_below") {
+    data.type = criterion_type::level_below;
+    data.target_level = criterion.at ("level").get<int> ();
+  }
+  else if (type == "random") {
+    data.type = criterion_type::random;
+    data.probability = criterion.at ("probability").get<double> ();
+    data.seed = criterion.at ("seed").get<uint64_t> ();
+  }
+  else {
+    data.type = criterion_type::all;
+    data.action = criterion.at ("action").get<std::string> () == "refine" ? 1 : -1;
+  }
+
+  /* Coarsening needs complete families on one process, otherwise the result would depend on the number of
+   * processes. Repartition first if the criterion may coarsen. */
+  const bool may_coarsen
+    = data.action == -1
+      || ((data.type == criterion_type::sphere || data.type == criterion_type::plane) && data.coarsen_elsewhere);
+  t8_forest_t source = from_object.forest;
+  t8_forest_t repartitioned = nullptr;
+  if (may_coarsen && worker.size > 1) {
+    repartitioned = partition_for_coarsening (source);
+    source = repartitioned;
+  }
+  data.first_gid = t8_forest_get_first_local_leaf_element_id (source);
+
+  t8_forest_t forest;
+  t8_forest_init (&forest);
+  t8_forest_set_user_data (forest, &data);
+  t8_forest_ref (source);
+  t8_forest_set_adapt (forest, source, adapt_callback, args.at ("recursive").get<bool> () ? 1 : 0);
+  if (args.at ("partition").get<bool> ()) {
+    t8_forest_set_partition (forest, nullptr, 1);
+  }
+  if (args.at ("balance").get<bool> ()) {
+    t8_forest_set_balance (forest, nullptr, 0);
+  }
+  if (args.at ("ghost").get<bool> ()) {
+    t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+  }
+  t8_forest_commit (forest);
+  t8_forest_set_user_data (forest, nullptr);
+  if (repartitioned != nullptr) {
+    t8_forest_unref (&repartitioned);
+  }
+  return forest;
+}
+
+t8_forest_t
+t8gui_forest_partition (t8_forest_t from, bool ghost)
+{
+  t8_forest_t forest;
+  t8_forest_init (&forest);
+  t8_forest_ref (from);
+  t8_forest_set_partition (forest, from, 1);
+  if (ghost) {
+    t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+  }
+  t8_forest_commit (forest);
+  return forest;
+}
+
+t8_forest_t
+t8gui_forest_balance (t8_forest_t from, bool ghost)
+{
+  t8_forest_t forest;
+  t8_forest_init (&forest);
+  t8_forest_ref (from);
+  t8_forest_set_balance (forest, from, 0);
+  if (ghost) {
+    t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+  }
+  t8_forest_commit (forest);
+  return forest;
+}
+
+t8_forest_t
+t8gui_forest_remove_hanging_nodes (t8_forest_t from, bool balanced)
+{
+  /* The subelement transition looks at face neighbors: it needs a balanced forest with a ghost layer. */
+  t8_forest_t source = balanced ? (t8_forest_ref (from), from) : t8gui_forest_balance (from, true);
+  return t8_forest_remove_hanging_nodes (source);
+}
+
+t8_forest_t
+t8gui_forest_discard_subelements (t8_forest_t from)
+{
+  t8_forest_ref (from);
+  return t8_forest_discard_subelements (from);
+}

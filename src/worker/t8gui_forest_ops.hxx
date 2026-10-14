@@ -1,0 +1,71 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+/** \file t8gui_forest_ops.hxx
+ * Construction of forests: uniform refinement, adaptation by several criteria, partition, balance and the
+ * subelement operations.
+ *
+ * All construction functions are collective and keep the source object alive: they take an extra reference
+ * of the source cmesh/forest before handing it to t8code, which consumes one reference.
+ */
+
+#pragma once
+
+#include "t8gui_worker.hxx"
+
+#include <string>
+
+/** Validate a uniform refinement request on rank 0 (level within the scheme's maximum, element budget).
+ * \param [in] worker      The worker.
+ * \param [in] cmesh       The source cmesh object (its info holds the global tree counts per eclass).
+ * \param [in] scheme      The scheme kind.
+ * \param [in] level       The requested level.
+ * \param [out] estimate   The number of elements the forest will have.
+ * \param [out] error      Reason for rejection.
+ */
+bool
+t8gui_uniform_validate (t8gui_worker &worker, const t8gui_object &cmesh, t8gui_scheme_kind scheme, int level,
+                        long long &estimate, std::string &error);
+
+/** Build a uniform forest. Collective. */
+t8_forest_t
+t8gui_forest_uniform (t8gui_worker &worker, t8_cmesh_t cmesh, t8gui_scheme_kind scheme, int level, bool ghost);
+
+/** Validate and normalize an adapt request on rank 0. See the protocol documentation for the criteria. */
+bool
+t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args, std::string &error);
+
+/** Adapt a forest by a validated criterion, optionally followed by partition and balance. Collective. */
+t8_forest_t
+t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from, const t8gui_json &args);
+
+/** Repartition a forest (families are kept on one process). Collective. */
+t8_forest_t
+t8gui_forest_partition (t8_forest_t from, bool ghost);
+
+/** 2:1 balance a forest. Collective. */
+t8_forest_t
+t8gui_forest_balance (t8_forest_t from, bool ghost);
+
+/** Resolve hanging nodes with subelements; balances first if \a balanced is false. Collective. */
+t8_forest_t
+t8gui_forest_remove_hanging_nodes (t8_forest_t from, bool balanced);
+
+/** Remove all subelements of a forest that has subelements. Collective. */
+t8_forest_t
+t8gui_forest_discard_subelements (t8_forest_t from);

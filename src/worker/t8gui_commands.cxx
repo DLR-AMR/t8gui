@@ -1,0 +1,542 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+#include "t8gui_commands.hxx"
+#include "t8gui_extract.hxx"
+#include "t8gui_forest_ops.hxx"
+#include "t8gui_info.hxx"
+#include "t8gui_mpi_utils.hxx"
+#include "t8gui_sources.hxx"
+
+#include <t8_forest/t8_forest_io.h>
+#include <t8_misc/t8_version.h>
+#include <t8_vtk/t8_vtk_writer.h>
+
+#include <algorithm>
+#include <set>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace
+{
+
+bool
+ends_with (const std::string &text, const std::string &suffix)
+{
+  return text.size () >= suffix.size () && text.compare (text.size () - suffix.size (), suffix.size (), suffix) == 0;
+}
+
+std::string
+basename_of (const std::string &path)
+{
+  const size_t slash = path.find_last_of ('/');
+  return slash == std::string::npos ? path : path.substr (slash + 1);
+}
+
+bool
+readable_file (const std::string &path)
+{
+  struct stat st;
+  return stat (path.c_str (), &st) == 0 && S_ISREG (st.st_mode) && access (path.c_str (), R_OK) == 0;
+}
+
+std::string
+t8code_version ()
+{
+  std::string version = t8_get_version_number ();
+  const std::string point = t8_get_version_point_string ();
+  if (!point.empty () && point != "0") {
+    version += "-" + point;
+  }
+  return version;
+}
+
+struct log_level_entry
+{
+  const char *name;
+  int priority;
+};
+
+constexpr log_level_entry log_levels[] = { { "debug", SC_LP_DEBUG },
+                                           { "verbose", SC_LP_VERBOSE },
+                                           { "info", SC_LP_INFO },
+                                           { "statistics", SC_LP_STATISTICS },
+                                           { "production", SC_LP_PRODUCTION },
+                                           { "essential", SC_LP_ESSENTIAL },
+                                           { "error", SC_LP_ERROR } };
+
+/** Helper for validation: fetch an object by id from the arguments and check its kind. */
+t8gui_object *
+lookup (t8gui_worker &worker, const t8gui_json &args, const char *key, int kind, std::string &error)
+{
+  if (!args.contains (key) || !args[key].is_number_integer ()) {
+    error = std::string ("argument '") + key + "' must be an object id";
+    return nullptr;
+  }
+  t8gui_object *object = worker.find (args[key].get<int> ());
+  if (object == nullptr) {
+    error = "no object with id " + std::to_string (args[key].get<int> ());
+    return nullptr;
+  }
+  if (kind == 0 && object->kind != t8gui_object_kind::cmesh) {
+    error = "object " + std::to_string (object->id) + " is not a cmesh";
+    return nullptr;
+  }
+  if (kind == 1 && object->kind != t8gui_object_kind::forest) {
+    error = "object " + std::to_string (object->id) + " is not a forest";
+    return nullptr;
+  }
+  return object;
+}
+
+/** The ids of an object and all objects derived from it, children before parents. */
+std::vector<int>
+with_descendants (const t8gui_worker &worker, int id)
+{
+  std::vector<int> result = { id };
+  for (size_t i = 0; i < result.size (); ++i) {
+    for (const auto &[other_id, other] : worker.objects) {
+      if (other.parent == result[i]) {
+        result.push_back (other_id);
+      }
+    }
+  }
+  std::sort (result.begin (), result.end (), std::greater<int> ());
+  return result;
+}
+
+t8gui_json
+hello (t8gui_worker &worker)
+{
+  long long pid = getpid ();
+  std::vector<long long> pids (worker.size);
+  const int mpiret
+    = sc_MPI_Allgather (&pid, 1, sc_MPI_LONG_LONG_INT, pids.data (), 1, sc_MPI_LONG_LONG_INT, worker.ctrl);
+  SC_CHECK_MPI (mpiret);
+  char hostname[256] = "";
+  gethostname (hostname, sizeof (hostname) - 1);
+  t8gui_json levels = t8gui_json::array ();
+  for (const log_level_entry &entry : log_levels) {
+    levels.push_back (entry.name);
+  }
+  return { { "protocol", 1 },
+           { "t8gui_version", T8GUI_VERSION },
+           { "t8code_version", t8code_version () },
+           { "mpi_size", worker.size },
+           { "pids", pids },
+           { "hostname", hostname },
+           { "max_elements", worker.max_elements },
+           { "capabilities", { { "vtk", t8gui_have_vtk () }, { "occ", t8gui_have_occ () }, { "subelements", true } } },
+           { "schemes", { "default", "standalone", "subelement" } },
+           { "log_levels", levels },
+           { "examples", t8gui_example_catalog () },
+           { "p4est", t8gui_p4est_catalog () } };
+}
+
+/** Store a new cmesh object and return its metadata. */
+t8gui_json
+add_cmesh (t8gui_worker &worker, t8_cmesh_t cmesh, const std::string &name, const t8gui_json &request)
+{
+  t8gui_object object;
+  object.kind = t8gui_object_kind::cmesh;
+  object.cmesh = cmesh;
+  object.name = name;
+  object.source = { { "cmd", request.at ("cmd") }, { "args", request.at ("args") } };
+  object.info = t8gui_cmesh_info (worker, cmesh);
+  return t8gui_object_meta (worker.add (std::move (object)));
+}
+
+/** Store a new forest object and return its metadata. */
+t8gui_json
+add_forest (t8gui_worker &worker, t8_forest_t forest, const t8gui_object &parent, t8gui_scheme_kind scheme, bool ghost,
+            bool balanced, const std::string &name, const t8gui_json &request)
+{
+  t8gui_object object;
+  object.kind = t8gui_object_kind::forest;
+  object.forest = forest;
+  object.parent = parent.id;
+  object.scheme = scheme;
+  object.has_ghosts = ghost;
+  object.balanced = balanced;
+  object.name = name;
+  object.source = { { "cmd", request.at ("cmd") }, { "args", request.at ("args") } };
+  object.info = t8gui_forest_info (worker, object, parent.info.at ("tree_classes"));
+  return t8gui_object_meta (worker.add (std::move (object)));
+}
+
+std::string
+name_or (const t8gui_json &args, const std::string &fallback)
+{
+  if (args.contains ("name") && args["name"].is_string () && !args["name"].get<std::string> ().empty ()) {
+    return args["name"].get<std::string> ();
+  }
+  return fallback;
+}
+
+}  // namespace
+
+bool
+t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &reply)
+{
+  reply = { { "id", request.is_object () && request.contains ("id") ? request["id"] : t8gui_json () } };
+  std::string error;
+  const auto fail = [&reply] (const std::string &message) {
+    reply["ok"] = false;
+    reply["error"] = message;
+    return false;
+  };
+  if (!request.is_object () || !request.contains ("cmd") || !request["cmd"].is_string ()) {
+    return fail ("a request needs a string 'cmd'");
+  }
+  if (!request.contains ("args") || request["args"].is_null ()) {
+    request["args"] = t8gui_json::object ();
+  }
+  if (!request["args"].is_object ()) {
+    return fail ("'args' must be an object");
+  }
+  const std::string cmd = request["cmd"].get<std::string> ();
+  t8gui_json &args = request["args"];
+  if (args.contains ("name") && !args["name"].is_string ()) {
+    return fail ("'name' must be a string");
+  }
+
+  if (cmd == "hello" || cmd == "object.list" || cmd == "worker.memory" || cmd == "shutdown") {
+    return true;
+  }
+  if (cmd == "cmesh.example") {
+    if (!args.contains ("example") || !args["example"].is_string ()) {
+      return fail ("cmesh.example needs a string 'example'");
+    }
+    t8gui_json params = args.value ("params", t8gui_json::object ());
+    if (!t8gui_example_validate (args["example"].get<std::string> (), params, error)) {
+      return fail (error);
+    }
+    args["params"] = params;
+    return true;
+  }
+  if (cmd == "cmesh.msh") {
+    const std::string path = args.value ("path", "");
+    if (!ends_with (path, ".msh")) {
+      return fail ("the Gmsh file name must end with .msh");
+    }
+    if (!readable_file (path)) {
+      return fail ("cannot read " + path);
+    }
+    const int dim = args.value ("dim", 0);
+    if (dim < 1 || dim > 3) {
+      return fail ("dim must be 1, 2 or 3");
+    }
+    const bool use_cad = args.value ("use_cad", false);
+    if (use_cad && !t8gui_have_occ ()) {
+      return fail ("CAD geometry needs a t8code built with OpenCASCADE");
+    }
+    if (use_cad && !readable_file (path.substr (0, path.size () - 4) + ".brep")) {
+      return fail ("CAD geometry needs a .brep file next to the .msh file");
+    }
+    args["dim"] = dim;
+    args["use_cad"] = use_cad;
+    return true;
+  }
+  if (cmd == "cmesh.p4est") {
+    const std::string name = args.value ("connectivity", "");
+    const int dim = args.value ("dim", 2);
+    if (!t8gui_p4est_validate (name, dim, error)) {
+      return fail (error);
+    }
+    args["connectivity"] = name;
+    args["dim"] = dim;
+    return true;
+  }
+  if (cmd == "cmesh.vtk") {
+    if (!t8gui_have_vtk ()) {
+      return fail ("reading VTK files needs a t8code built with VTK");
+    }
+    const std::string path = args.value ("path", "");
+    if (!(ends_with (path, ".vtu") || ends_with (path, ".vtp") || ends_with (path, ".pvtu")
+          || ends_with (path, ".pvtp"))) {
+      return fail ("supported VTK files: .vtu, .vtp, .pvtu, .pvtp");
+    }
+    if (!readable_file (path)) {
+      return fail ("cannot read " + path);
+    }
+    return true;
+  }
+  if (cmd == "forest.uniform") {
+    const t8gui_object *cmesh = lookup (worker, args, "cmesh", 0, error);
+    if (cmesh == nullptr) {
+      return fail (error);
+    }
+    t8gui_scheme_kind scheme;
+    if (!t8gui_scheme_from_name (args.value ("scheme", "default"), scheme)) {
+      return fail ("scheme must be default, standalone or subelement");
+    }
+    if (!args.contains ("level") || !args["level"].is_number_integer ()) {
+      return fail ("forest.uniform needs an integer 'level'");
+    }
+    long long estimate = 0;
+    if (!t8gui_uniform_validate (worker, *cmesh, scheme, args["level"].get<int> (), estimate, error)) {
+      return fail (error);
+    }
+    args["scheme"] = t8gui_scheme_name (scheme);
+    args["ghost"] = args.value ("ghost", true);
+    return true;
+  }
+  if (cmd == "forest.adapt" || cmd == "forest.partition" || cmd == "forest.balance"
+      || cmd == "forest.remove_hanging_nodes" || cmd == "forest.discard_subelements") {
+    const t8gui_object *forest = lookup (worker, args, "forest", 1, error);
+    if (forest == nullptr) {
+      return fail (error);
+    }
+    if (cmd == "forest.discard_subelements") {
+      return forest->has_subelements ? true : fail ("the forest has no subelements");
+    }
+    if (forest->has_subelements) {
+      return fail ("forests with subelements can only be viewed, exported or have their subelements discarded");
+    }
+    if (cmd == "forest.remove_hanging_nodes") {
+      return forest->scheme == t8gui_scheme_kind::subelement
+               ? true
+               : fail ("hanging nodes can only be resolved in forests built with the subelement scheme");
+    }
+    if (cmd == "forest.adapt") {
+      return t8gui_adapt_validate (worker, *forest, args, error) ? true : fail (error);
+    }
+    args["ghost"] = args.value ("ghost", true);
+    return true;
+  }
+  if (cmd == "object.info" || cmd == "object.mesh" || cmd == "object.delete") {
+    return lookup (worker, args, "id", -1, error) != nullptr ? true : fail (error);
+  }
+  if (cmd == "object.element") {
+    const t8gui_object *object = lookup (worker, args, "id", -1, error);
+    if (object == nullptr) {
+      return fail (error);
+    }
+    const long long num_elements = object->info.at ("num_elements").get<long long> ();
+    if (!args.contains ("element") || !args["element"].is_number_integer () || args["element"].get<long long> () < 0
+        || args["element"].get<long long> () >= num_elements) {
+      return fail ("element must be an integer in [0, " + std::to_string (num_elements) + ")");
+    }
+    return true;
+  }
+  if (cmd == "object.rename") {
+    if (lookup (worker, args, "id", -1, error) == nullptr) {
+      return fail (error);
+    }
+    const std::string name = args.value ("name", "");
+    if (name.empty () || name.size () > 200) {
+      return fail ("name must be a non-empty string of at most 200 characters");
+    }
+    return true;
+  }
+  if (cmd == "object.export_vtk") {
+    if (lookup (worker, args, "id", -1, error) == nullptr) {
+      return fail (error);
+    }
+    const std::string prefix = args.value ("prefix", "");
+    if (prefix.empty () || prefix[0] != '/') {
+      return fail ("prefix must be an absolute path");
+    }
+    struct stat st;
+    const std::string directory = prefix.substr (0, prefix.find_last_of ('/') + 1);
+    if (stat (directory.c_str (), &st) != 0 || !S_ISDIR (st.st_mode) || access (directory.c_str (), W_OK) != 0) {
+      return fail ("cannot write to " + directory);
+    }
+    return true;
+  }
+  if (cmd == "worker.log_level") {
+    const std::string level = args.value ("level", "");
+    for (const log_level_entry &entry : log_levels) {
+      if (level == entry.name) {
+        return true;
+      }
+    }
+    return fail ("unknown log level '" + level + "'");
+  }
+  return fail ("unknown command '" + cmd + "'");
+}
+
+void
+t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_json &reply, std::vector<char> &payload)
+{
+  const std::string cmd = request.at ("cmd").get<std::string> ();
+  const t8gui_json &args = request.at ("args");
+  t8gui_json result = t8gui_json::object ();
+  bool ok = true;
+  std::string error;
+
+  if (cmd == "hello") {
+    result = hello (worker);
+  }
+  else if (cmd == "object.list") {
+    result = t8gui_json::array ();
+    for (const auto &[id, object] : worker.objects) {
+      result.push_back (t8gui_object_meta (object));
+    }
+  }
+  else if (cmd == "cmesh.example" || cmd == "cmesh.msh" || cmd == "cmesh.p4est" || cmd == "cmesh.vtk") {
+    t8_cmesh_t cmesh = nullptr;
+    std::string name;
+    if (cmd == "cmesh.example") {
+      const std::string example = args.at ("example").get<std::string> ();
+      cmesh = t8gui_example_build (worker, example, args.at ("params"));
+      for (const t8gui_json &entry : t8gui_example_catalog ()) {
+        if (entry.at ("id") == example) {
+          name = entry.at ("label").get<std::string> ();
+        }
+      }
+    }
+    else if (cmd == "cmesh.msh") {
+      const std::string path = args.at ("path").get<std::string> ();
+      cmesh = t8gui_msh_read (path, args.at ("dim").get<int> (), args.at ("use_cad").get<bool> (), worker.comm);
+      name = basename_of (path);
+      error = "t8code could not read " + name
+              + " (only ASCII MSH 4.x with first-order elements of the chosen dimension is supported)";
+    }
+    else if (cmd == "cmesh.p4est") {
+      const int dim = args.at ("dim").get<int> ();
+      cmesh = t8gui_p4est_build (args.at ("connectivity").get<std::string> (), dim, worker.comm);
+      name = std::string (dim == 2 ? "p4est " : "p8est ") + args.at ("connectivity").get<std::string> ();
+    }
+    else {
+      const std::string path = args.at ("path").get<std::string> ();
+      cmesh = t8gui_vtk_read (worker, path);
+      name = basename_of (path);
+      error = "t8code could not read " + name;
+    }
+    if (cmesh == nullptr) {
+      ok = false;
+    }
+    else {
+      result = add_cmesh (worker, cmesh, name_or (args, name), request);
+    }
+  }
+  else if (cmd == "forest.uniform") {
+    const t8gui_object &cmesh = *worker.find (args.at ("cmesh").get<int> ());
+    t8gui_scheme_kind scheme;
+    t8gui_scheme_from_name (args.at ("scheme").get<std::string> (), scheme);
+    const int level = args.at ("level").get<int> ();
+    const bool ghost = args.at ("ghost").get<bool> ();
+    t8_forest_t forest = t8gui_forest_uniform (worker, cmesh.cmesh, scheme, level, ghost);
+    std::string name = "Level " + std::to_string (level);
+    if (scheme != t8gui_scheme_kind::default_scheme) {
+      name += std::string (" (") + t8gui_scheme_name (scheme) + ")";
+    }
+    result = add_forest (worker, forest, cmesh, scheme, ghost, true, name_or (args, name), request);
+  }
+  else if (cmd == "forest.adapt") {
+    const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
+    t8_forest_t forest = t8gui_forest_adapt (worker, from, args);
+    const t8gui_json &criterion = args.at ("criterion");
+    std::string what = criterion.at ("type").get<std::string> ();
+    if (criterion.contains ("action")) {
+      what = criterion.at ("action").get<std::string> () + " " + what;
+    }
+    result = add_forest (worker, forest, from, from.scheme, args.at ("ghost").get<bool> (),
+                         args.at ("balance").get<bool> (), name_or (args, "Adapted (" + what + ")"), request);
+  }
+  else if (cmd == "forest.partition") {
+    const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
+    const bool ghost = args.at ("ghost").get<bool> ();
+    t8_forest_t forest = t8gui_forest_partition (from.forest, ghost);
+    result
+      = add_forest (worker, forest, from, from.scheme, ghost, from.balanced, name_or (args, "Partitioned"), request);
+  }
+  else if (cmd == "forest.balance") {
+    const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
+    const bool ghost = args.at ("ghost").get<bool> ();
+    t8_forest_t forest = t8gui_forest_balance (from.forest, ghost);
+    result = add_forest (worker, forest, from, from.scheme, ghost, true, name_or (args, "Balanced"), request);
+  }
+  else if (cmd == "forest.remove_hanging_nodes") {
+    const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
+    const bool ready = from.balanced && (worker.size == 1 || from.has_ghosts);
+    t8_forest_t forest = t8gui_forest_remove_hanging_nodes (from.forest, ready);
+    result
+      = add_forest (worker, forest, from, from.scheme, false, true, name_or (args, "Hanging nodes removed"), request);
+  }
+  else if (cmd == "forest.discard_subelements") {
+    const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
+    t8_forest_t forest = t8gui_forest_discard_subelements (from.forest);
+    result
+      = add_forest (worker, forest, from, from.scheme, false, true, name_or (args, "Subelements discarded"), request);
+  }
+  else if (cmd == "object.info") {
+    result = t8gui_object_meta (*worker.find (args.at ("id").get<int> ()));
+  }
+  else if (cmd == "object.mesh") {
+    t8gui_object &object = *worker.find (args.at ("id").get<int> ());
+    t8gui_mesh_payload (worker, object, payload);
+    result = { { "bytes", payload.size () } };
+  }
+  else if (cmd == "object.element") {
+    t8gui_object &object = *worker.find (args.at ("id").get<int> ());
+    result = t8gui_element_details (worker, object, args.at ("element").get<t8_gloidx_t> ());
+  }
+  else if (cmd == "object.delete") {
+    const std::vector<int> ids = with_descendants (worker, args.at ("id").get<int> ());
+    for (const int id : ids) {
+      worker.remove (id);
+    }
+    result = { { "deleted", ids } };
+  }
+  else if (cmd == "object.rename") {
+    t8gui_object &object = *worker.find (args.at ("id").get<int> ());
+    object.name = args.at ("name").get<std::string> ();
+    result = t8gui_object_meta (object);
+  }
+  else if (cmd == "object.export_vtk") {
+    const t8gui_object &object = *worker.find (args.at ("id").get<int> ());
+    const std::string prefix = args.at ("prefix").get<std::string> ();
+    int written;
+    if (object.kind == t8gui_object_kind::forest) {
+      /* The VTK library writer mishandles subelements; use the ASCII writer for them. */
+      const int ascii = object.has_subelements || !t8gui_have_vtk () ? 1 : 0;
+      written = t8_forest_write_vtk_ext (object.forest, prefix.c_str (), 1, 1, 1, 1, 0, 0, ascii, 0, nullptr);
+    }
+    else {
+      written = t8_cmesh_vtk_write_file (object.cmesh, prefix.c_str ());
+    }
+    ok = written != 0;
+    error = "writing the VTK files failed";
+    result = { { "prefix", prefix }, { "parallel", worker.size > 1 } };
+  }
+  else if (cmd == "worker.log_level") {
+    const std::string level = args.at ("level").get<std::string> ();
+    for (const log_level_entry &entry : log_levels) {
+      if (level == entry.name) {
+        sc_package_set_verbosity (t8_get_package_id (), entry.priority);
+      }
+    }
+  }
+  else if (cmd == "worker.memory") {
+    result = { { "resident_bytes", t8gui_memory_usage (worker) } };
+  }
+
+  /* Agree on the outcome so that a failure on one rank is reported, not silently ignored. */
+  const bool all_ok = t8gui_all_ok (ok, worker.ctrl);
+  reply = { { "id", request.contains ("id") ? request.at ("id") : t8gui_json () }, { "ok", all_ok } };
+  if (all_ok) {
+    reply["result"] = result;
+  }
+  else {
+    reply["error"] = ok ? std::string ("the command failed on another process") : error;
+    payload.clear ();
+  }
+}
