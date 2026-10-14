@@ -1,0 +1,178 @@
+// GLSL 3 shaders for the mesh. Cell colors live in an RGBA8 texture indexed by the integer cell id, so
+// recoloring never touches the geometry. Normals come from screen-space derivatives: the vertex order of
+// t8code's simplices alternates, so nothing here depends on face orientation.
+
+import * as THREE from 'three';
+
+const surfaceVertex = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform sampler2D cellColors;
+uniform int textureWidth;
+in vec3 position;
+in uint cellId;
+in vec4 edgeDistance;
+flat out vec4 vColor;
+out vec4 vEdge;
+out vec3 vViewPosition;
+void main() {
+  int id = int(cellId);
+  vColor = texelFetch(cellColors, ivec2(id % textureWidth, id / textureWidth), 0);
+  vEdge = edgeDistance;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewPosition = mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const surfaceFragment = /* glsl */ `
+precision highp float;
+uniform vec3 edgeColor;
+uniform vec3 selectionColor;
+uniform float edgeWidth;
+uniform float showEdges;
+uniform float opacity;
+uniform float ambient;
+flat in vec4 vColor;
+in vec4 vEdge;
+in vec3 vViewPosition;
+out vec4 fragColor;
+void main() {
+  vec3 normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+  float diffuse = abs(normal.z);
+  vec3 color = vColor.rgb * (ambient + (1.0 - ambient) * diffuse) + vec3(0.06 * pow(diffuse, 24.0));
+  bool selected = vColor.a > 0.5;
+  if (selected) {
+    // Diagonal stripes: a selection cue that does not rely on hue.
+    float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0));
+    color = mix(color, selectionColor, 0.5 + 0.25 * stripe);
+  }
+  float d = min(min(vEdge.x, vEdge.y), min(vEdge.z, vEdge.w));
+  float w = max(fwidth(d), 1e-6);
+  float width = selected ? max(edgeWidth, 2.0) : edgeWidth;
+  float edge = 1.0 - smoothstep(width * w * 0.5, width * w * 0.5 + w, d);
+  float amount = selected ? edge : showEdges * edge;
+  color = mix(color, selected ? selectionColor : edgeColor, amount);
+  fragColor = vec4(color, opacity);
+}`;
+
+const lineVertex = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform sampler2D cellColors;
+uniform int textureWidth;
+uniform float useCellColors;
+uniform vec3 solidColor;
+uniform float pointSize;
+in vec3 position;
+in uint cellId;
+flat out vec4 vColor;
+void main() {
+  int id = int(cellId);
+  vec4 c = texelFetch(cellColors, ivec2(id % textureWidth, id / textureWidth), 0);
+  vColor = useCellColors > 0.5 ? c : vec4(solidColor, c.a);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = pointSize;
+}`;
+
+const lineFragment = /* glsl */ `
+precision highp float;
+uniform vec3 selectionColor;
+uniform float opacity;
+flat in vec4 vColor;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(vColor.a > 0.5 ? selectionColor : vColor.rgb, opacity);
+}`;
+
+const pickVertex = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform float pointSize;
+in vec3 position;
+in uint cellId;
+flat out uint vCell;
+void main() {
+  vCell = cellId;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = pointSize;
+}`;
+
+const pickFragment = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform uint pickBase;
+flat in uint vCell;
+out vec4 fragColor;
+void main() {
+  uint id = pickBase + vCell + 1u;
+  fragColor = vec4(float(id & 255u), float((id >> 8) & 255u), float((id >> 16) & 255u), float(id >> 24)) / 255.0;
+}`;
+
+export function surfaceMaterial(colors: THREE.DataTexture): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: surfaceVertex,
+    fragmentShader: surfaceFragment,
+    side: THREE.DoubleSide,
+    uniforms: {
+      cellColors: { value: colors },
+      textureWidth: { value: colors.image.width },
+      edgeColor: { value: new THREE.Color(0x222222) },
+      selectionColor: { value: new THREE.Color(0xffffff) },
+      edgeWidth: { value: 1.2 },
+      showEdges: { value: 1 },
+      opacity: { value: 1 },
+      ambient: { value: 0.55 },
+    },
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+}
+
+export function lineMaterial(colors: THREE.DataTexture): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: lineVertex,
+    fragmentShader: lineFragment,
+    uniforms: {
+      cellColors: { value: colors },
+      textureWidth: { value: colors.image.width },
+      useCellColors: { value: 1 },
+      solidColor: { value: new THREE.Color(0x222222) },
+      selectionColor: { value: new THREE.Color(0xffffff) },
+      pointSize: { value: 6 },
+      opacity: { value: 1 },
+    },
+  });
+}
+
+export function pickMaterial(pointSize = 6): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: pickVertex,
+    fragmentShader: pickFragment,
+    side: THREE.DoubleSide,
+    uniforms: { pickBase: { value: 0 }, pointSize: { value: pointSize } },
+  });
+}
+
+/** Width of the cell color textures; ids are mapped to (id % width, id / width). */
+export const COLOR_TEXTURE_WIDTH = 4096;
+
+export function createColorTexture(numCells: number): THREE.DataTexture {
+  const height = Math.max(1, Math.ceil(numCells / COLOR_TEXTURE_WIDTH));
+  const data = new Uint8Array(COLOR_TEXTURE_WIDTH * height * 4);
+  const texture = new THREE.DataTexture(data, COLOR_TEXTURE_WIDTH, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}

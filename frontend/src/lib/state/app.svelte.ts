@@ -1,0 +1,423 @@
+// Application state (Svelte 5 runes) and the actions that talk to the server and the viewer.
+
+import { api, ApiError, onUnauthorized } from '../api/client';
+import { connectEvents } from '../api/events';
+import type { MeshPayload } from '../api/payload';
+import type { ElementDetails, LogLine, PipelineObject, SessionStatus, Sources, Status } from '../api/types';
+import type { Legend } from '../viewer/coloring';
+import { defaultDisplay, type DisplaySettings } from '../viewer/display';
+import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
+
+export type ThemeChoice = 'system' | 'light' | 'dark';
+export type DialogName = 'session' | 'open' | 'example' | 'p4est' | 'forest' | 'adapt' | 'about' | null;
+
+export interface Notice {
+  id: number;
+  kind: 'error' | 'info' | 'success';
+  text: string;
+}
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : (JSON.parse(value) as T);
+  } catch {
+    return fallback;
+  }
+}
+
+function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* private mode or storage disabled */
+  }
+}
+
+const MAX_LOG_LINES = 3000;
+
+class AppState {
+  status = $state<Status | null>(null);
+  sources = $state<Sources | null>(null);
+  logs = $state<LogLine[]>([]);
+  connected = $state(false);
+  authRequired = $state(false);
+  busy = $state<{ cmd: string; since: number } | null>(null);
+  replay = $state<{ done: number; total: number } | null>(null);
+
+  activeId = $state<number | null>(null);
+  visibility = $state<Record<number, boolean>>({});
+  displays = $state<Record<number, DisplaySettings>>({});
+  meshes = $state.raw<Record<number, MeshPayload>>({});
+  loadingMeshes = $state<Record<number, boolean>>({});
+  legends = $state.raw<Record<number, Legend>>({});
+
+  selection = $state<{ objectId: number | null; cells: number[] }>({ objectId: null, cells: [] });
+  details = $state<ElementDetails | null>(null);
+  hover = $state<{ objectId: number; cell: number } | null>(null);
+
+  mode = $state<InteractionMode>('rotate');
+  theme = $state<ThemeChoice>(load('t8gui.theme', 'system'));
+  systemDark = $state(false);
+  perspective = $state(true);
+  consoleOpen = $state(load('t8gui.console', false));
+  selectionPanelOpen = $state(load('t8gui.selectionPanel', true));
+  dialog = $state<DialogName>(null);
+  dialogContext = $state<Record<string, unknown>>({});
+  notices = $state<Notice[]>([]);
+
+  viewer: Viewer | null = null;
+  private nextNotice = 1;
+  private disconnect: (() => void) | null = null;
+
+  get objects(): PipelineObject[] {
+    return this.status?.objects ?? [];
+  }
+
+  get session(): SessionStatus | null {
+    return this.status?.session ?? null;
+  }
+
+  get running(): boolean {
+    return this.session?.state === 'running';
+  }
+
+  get active(): PipelineObject | null {
+    return this.objects.find((o) => o.id === this.activeId) ?? null;
+  }
+
+  get effectiveTheme(): 'light' | 'dark' {
+    return this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme;
+  }
+
+  object(id: number | null): PipelineObject | null {
+    return id === null ? null : (this.objects.find((o) => o.id === id) ?? null);
+  }
+
+  // ---- Notices -----------------------------------------------------------------------------------
+
+  notify(kind: Notice['kind'], text: string, timeout = kind === 'error' ? 9000 : 3500) {
+    const id = this.nextNotice++;
+    this.notices = [...this.notices, { id, kind, text }];
+    window.setTimeout(() => this.dismiss(id), timeout);
+  }
+
+  dismiss(id: number) {
+    this.notices = this.notices.filter((n) => n.id !== id);
+  }
+
+  // ---- Startup -----------------------------------------------------------------------------------
+
+  async init() {
+    onUnauthorized(() => (this.authRequired = true));
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    this.systemDark = media.matches;
+    media.addEventListener('change', (e) => (this.systemDark = e.matches));
+    try {
+      this.status = await api.status();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) this.notify('error', `Cannot reach the server: ${error}`);
+      return;
+    }
+    this.logs = await api.logs().catch(() => []);
+    this.disconnect = connectEvents({
+      connection: (connected) => {
+        const wasConnected = this.connected;
+        this.connected = connected;
+        if (connected && !wasConnected) void this.refreshStatus();
+      },
+      log: (line) => {
+        const logs = this.logs.length >= MAX_LOG_LINES ? this.logs.slice(-MAX_LOG_LINES / 2) : this.logs;
+        this.logs = [...logs, line];
+      },
+      session: (session) => this.onSession(session),
+      busy: (event) => (this.busy = event.busy ? { cmd: event.cmd, since: Date.now() } : null),
+      objects: (objects) => this.onObjects(objects),
+      replay: (event) => (this.replay = event.done >= event.total ? null : event),
+    });
+    if (this.running) {
+      await this.loadSources();
+      this.onObjects(this.objects);
+    } else if (this.session?.state !== 'starting') {
+      this.dialog = 'session';
+    }
+  }
+
+  async refreshStatus() {
+    try {
+      this.status = await api.status();
+      this.onObjects(this.objects);
+    } catch {
+      /* reported by the request itself */
+    }
+  }
+
+  private async loadSources() {
+    try {
+      this.sources = await api.sources();
+    } catch (error) {
+      this.notify('error', String(error));
+    }
+  }
+
+  private onSession(session: SessionStatus) {
+    const before = this.session?.state;
+    if (this.status) this.status = { ...this.status, session };
+    if (session.state === 'running' && before !== 'running') void this.loadSources();
+    if (session.state === 'crashed' && before !== 'crashed') {
+      this.notify('error', session.message || 'The t8code worker crashed.', 15000);
+    }
+  }
+
+  /** Reconcile the pipeline objects with visibility, displays and loaded meshes. */
+  private onObjects(objects: PipelineObject[]) {
+    if (this.status) this.status = { ...this.status, objects };
+    const ids = new Set(objects.map((o) => o.id));
+    for (const key of Object.keys(this.meshes).map(Number)) {
+      if (!ids.has(key)) {
+        this.viewer?.removeMesh(key);
+        const { [key]: _, ...rest } = this.meshes;
+        this.meshes = rest;
+      } else {
+        // The object with this id may have been recreated (replay): reload its mesh.
+        const known = objects.find((o) => o.id === key);
+        if (known && this.meshes[key].numCells !== known.info.num_elements) void this.loadMesh(key);
+      }
+    }
+    for (const object of objects) {
+      if (!(object.id in this.displays))
+        this.displays[object.id] = defaultDisplay(object.kind, (object.info.min_level ?? 0) !== (object.info.max_level ?? 0));
+      if (!(object.id in this.visibility)) this.visibility[object.id] = false;
+    }
+    if (this.activeId !== null && !ids.has(this.activeId)) this.activeId = null;
+    if (this.selection.objectId !== null && !ids.has(this.selection.objectId)) this.clearSelection();
+    if (objects.length > 0 && !objects.some((o) => this.visibility[o.id])) {
+      // Nothing visible (fresh page load): show the newest leaf.
+      this.show(objects[objects.length - 1].id, true);
+    }
+    for (const object of objects) if (this.visibility[object.id] && !this.meshes[object.id]) void this.loadMesh(object.id);
+  }
+
+  // ---- Session -----------------------------------------------------------------------------------
+
+  async startSession(np: number, replay = true) {
+    save('t8gui.np', np);
+    try {
+      this.status = await api.start(np, replay);
+      this.dialog = null;
+      await this.loadSources();
+      this.onObjects(this.objects);
+      this.notify('success', `t8code is running on ${np} process${np === 1 ? '' : 'es'}`);
+    } catch (error) {
+      this.notify('error', String(error instanceof Error ? error.message : error));
+      await this.refreshStatus();
+    }
+  }
+
+  async stopSession() {
+    await api.stop().catch((e) => this.notify('error', String(e)));
+    await this.refreshStatus();
+  }
+
+  async killWorker() {
+    await api.kill().catch((e) => this.notify('error', String(e)));
+  }
+
+  // ---- Commands ----------------------------------------------------------------------------------
+
+  /** Run a command; on success the new object becomes active and visible and its parent is hidden. */
+  async run<T = unknown>(cmd: string, args: Record<string, unknown>, options: { quiet?: boolean } = {}): Promise<T | null> {
+    try {
+      const result = await api.command<T>(cmd, args);
+      const created = result as unknown as PipelineObject;
+      if (created && typeof created === 'object' && 'id' in created && 'kind' in created && cmd !== 'object.rename') {
+        await this.refreshStatus();
+        if (created.parent >= 0) this.visibility[created.parent] = false;
+        this.show(created.id, true);
+        if (created.parent >= 0) this.viewer?.setVisible(created.parent, false);
+      }
+      return result;
+    } catch (error) {
+      if (!options.quiet) this.notify('error', error instanceof Error ? error.message : String(error));
+      return null;
+    }
+  }
+
+  async rename(id: number, name: string) {
+    await this.run('object.rename', { id, name });
+  }
+
+  async remove(id: number) {
+    const result = await this.run<{ deleted: number[] }>('object.delete', { id });
+    if (result) {
+      for (const deleted of result.deleted) {
+        this.viewer?.removeMesh(deleted);
+        delete this.visibility[deleted];
+        delete this.displays[deleted];
+      }
+      await this.refreshStatus();
+    }
+  }
+
+  // ---- Objects and meshes ------------------------------------------------------------------------
+
+  setActive(id: number | null) {
+    this.activeId = id;
+  }
+
+  show(id: number, makeActive = false) {
+    this.visibility[id] = true;
+    if (makeActive) this.activeId = id;
+    if (this.meshes[id]) this.viewer?.setVisible(id, true);
+    else void this.loadMesh(id);
+  }
+
+  toggleVisibility(id: number) {
+    if (this.visibility[id]) {
+      this.visibility[id] = false;
+      this.viewer?.setVisible(id, false);
+    } else {
+      this.show(id);
+    }
+  }
+
+  async loadMesh(id: number) {
+    if (this.loadingMeshes[id] || !this.viewer) return;
+    this.loadingMeshes[id] = true;
+    const fitAfter = Object.keys(this.meshes).length === 0;
+    try {
+      const buffer = await api.mesh(id);
+      const display = $state.snapshot(this.displays[id]) ?? defaultDisplay(this.object(id)?.kind ?? 'forest');
+      const mesh = await this.viewer.setMesh(id, buffer, display);
+      if (mesh) {
+        this.meshes = { ...this.meshes, [id]: mesh };
+        this.viewer.setVisible(id, !!this.visibility[id]);
+        if (fitAfter) {
+          // Flat meshes are easiest to read from above.
+          const flat = Math.abs(mesh.bbox[5] - mesh.bbox[2]) <= 1e-9 * Math.max(1, Math.abs(mesh.bbox[3] - mesh.bbox[0]), Math.abs(mesh.bbox[4] - mesh.bbox[1]));
+          if (mesh.dim <= 2 && flat) this.viewer.setView('+z');
+          else this.viewer.fit();
+        }
+      }
+    } catch (error) {
+      this.notify('error', `Loading object ${id} failed: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      this.loadingMeshes[id] = false;
+    }
+  }
+
+  updateDisplay(id: number, change: (display: DisplaySettings) => void) {
+    const display = this.displays[id];
+    if (!display) return;
+    change(display);
+    void this.viewer?.setDisplay(id, $state.snapshot(display));
+  }
+
+  get hiddenCells(): Record<number, number[]> {
+    const result: Record<number, number[]> = {};
+    for (const [id, display] of Object.entries(this.displays)) result[Number(id)] = display.hidden;
+    return result;
+  }
+
+  setHiddenCells(id: number, cells: number[]) {
+    this.updateDisplay(id, (d) => (d.hidden = cells));
+  }
+
+  showAllCells() {
+    for (const [id, display] of Object.entries(this.displays)) {
+      if (display.hidden.length > 0) this.setHiddenCells(Number(id), []);
+    }
+  }
+
+  onLegend(id: number) {
+    const actor = this.viewer?.actors.get(id);
+    if (actor) this.legends = { ...this.legends, [id]: actor.legend };
+  }
+
+  // ---- Selection ---------------------------------------------------------------------------------
+
+  select(objectId: number | null, cells: number[], op: SelectionOp) {
+    if (objectId === null) {
+      if (op === 'replace') this.clearSelection();
+      return;
+    }
+    let next: Set<number>;
+    if (op === 'replace' || this.selection.objectId !== objectId) next = new Set(cells);
+    else {
+      next = new Set(this.selection.cells);
+      for (const cell of cells) {
+        if (op === 'toggle' && next.has(cell)) next.delete(cell);
+        else next.add(cell);
+      }
+    }
+    this.selection = { objectId, cells: [...next].sort((a, b) => a - b) };
+    this.activeId = objectId;
+    this.viewer?.setSelection(objectId, next);
+    void this.loadDetails();
+  }
+
+  clearSelection() {
+    this.selection = { objectId: null, cells: [] };
+    this.details = null;
+    for (const id of Object.keys(this.meshes)) this.viewer?.setSelection(Number(id), []);
+  }
+
+  private async loadDetails() {
+    const { objectId, cells } = this.selection;
+    if (objectId === null || cells.length !== 1) {
+      this.details = null;
+      return;
+    }
+    try {
+      const details = await api.element(objectId, cells[0]);
+      if (this.selection.objectId === objectId && this.selection.cells[0] === cells[0]) this.details = details;
+    } catch (error) {
+      this.details = null;
+      this.notify('error', String(error instanceof Error ? error.message : error));
+    }
+  }
+
+  // ---- Theme and preferences ---------------------------------------------------------------------
+
+  setTheme(theme: ThemeChoice) {
+    this.theme = theme;
+    save('t8gui.theme', theme);
+  }
+
+  setConsoleOpen(open: boolean) {
+    this.consoleOpen = open;
+    save('t8gui.console', open);
+  }
+
+  setSelectionPanelOpen(open: boolean) {
+    this.selectionPanelOpen = open;
+    save('t8gui.selectionPanel', open);
+  }
+
+  lastNp(): number {
+    return load('t8gui.np', Math.min(4, this.status?.server.max_np ?? 1));
+  }
+
+  openDialog(name: DialogName, context: Record<string, unknown> = {}) {
+    this.dialogContext = context;
+    this.dialog = name;
+  }
+
+  viewerTheme(): ViewerTheme {
+    const style = getComputedStyle(document.documentElement);
+    const css = (name: string) => style.getPropertyValue(name).trim();
+    return {
+      theme: this.effectiveTheme,
+      edge: css('--mesh-edge'),
+      wire: css('--mesh-wire'),
+      selection: css('--mesh-selection'),
+      axisLabel: css('--axis-label'),
+    };
+  }
+
+  dispose() {
+    this.disconnect?.();
+  }
+}
+
+export const app = new AppState();

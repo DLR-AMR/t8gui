@@ -1,0 +1,213 @@
+<script lang="ts">
+  import {
+    Box,
+    Camera,
+    FolderOpen,
+    GitFork,
+    Info,
+    Layers,
+    Maximize,
+    Monitor,
+    Moon,
+    Move,
+    Orbit,
+    PanelRight,
+    Rotate3d,
+    Shapes,
+    Split,
+    SquareDashedMousePointer,
+    SquareTerminal,
+    Sun,
+    Zap,
+    ZoomIn,
+  } from '@lucide/svelte';
+  import { app } from '../state/app.svelte';
+  import { fieldOptions } from '../viewer/coloring';
+  import { COLORMAPS } from '../viewer/colormaps';
+  import type { Representation } from '../viewer/display';
+  import type { InteractionMode } from '../viewer/Viewer';
+
+  const modes: { mode: InteractionMode; label: string; key: string; icon: typeof Rotate3d }[] = [
+    { mode: 'rotate', label: 'Rotate', key: 'R', icon: Rotate3d },
+    { mode: 'pan', label: 'Pan', key: 'P', icon: Move },
+    { mode: 'zoom', label: 'Zoom', key: 'Z', icon: ZoomIn },
+    { mode: 'select', label: 'Select elements', key: 'S', icon: SquareDashedMousePointer },
+  ];
+
+  const representations: { id: Representation; label: string }[] = [
+    { id: 'surface-edges', label: 'Surface with edges' },
+    { id: 'surface', label: 'Surface' },
+    { id: 'wireframe', label: 'Wireframe' },
+    { id: 'points', label: 'Points' },
+  ];
+
+  const active = $derived(app.active);
+  const display = $derived(active ? app.displays[active.id] : null);
+  const mesh = $derived(active ? app.meshes[active.id] : null);
+  const fields = $derived(mesh ? fieldOptions(mesh) : []);
+  const fieldKind = $derived(fields.find((f) => f.id === display?.coloring.field)?.kind);
+  const canForest = $derived(app.running && active?.kind === 'cmesh');
+  const isForest = $derived(app.running && active?.kind === 'forest' && !active.info.subelements);
+
+  function setRepresentation(event: Event) {
+    if (active) app.updateDisplay(active.id, (d) => (d.representation = (event.target as HTMLSelectElement).value as Representation));
+  }
+  function setField(event: Event) {
+    if (active)
+      app.updateDisplay(active.id, (d) => {
+        d.coloring.field = (event.target as HTMLSelectElement).value;
+        d.coloring.range = null;
+      });
+  }
+  function setColormap(event: Event) {
+    if (active) app.updateDisplay(active.id, (d) => (d.coloring.colormap = (event.target as HTMLSelectElement).value));
+  }
+  function cycleTheme() {
+    app.setTheme(app.theme === 'system' ? 'light' : app.theme === 'light' ? 'dark' : 'system');
+  }
+  async function screenshot() {
+    const blob = await app.viewer?.screenshot();
+    if (!blob) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `t8gui-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+  async function quickFilter(cmd: string) {
+    if (active) await app.run(cmd, { forest: active.id });
+  }
+</script>
+
+<header class="toolbar">
+  <div class="brand" title="t8gui — a web GUI for t8code">
+    <svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="var(--accent)" />
+      <path d="M6 6h20v20H6zM16 6v20M6 16h20M11 6v10M6 11h10" fill="none" stroke="#fff" stroke-width="1.6" />
+    </svg>
+    <span>t8gui</span>
+  </div>
+
+  <div class="group">
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('open')} title="Open a mesh file (Ctrl+O)">
+      <FolderOpen size={16} /> Open
+    </button>
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} title="Create a cmesh from t8code's examples">
+      <Shapes size={16} /> Examples
+    </button>
+  </div>
+
+  <div class="group" aria-label="Filters">
+    <button class="icon-btn" disabled={!canForest} onclick={() => app.openDialog('forest', { cmesh: active?.id })} title="New forest from the cmesh">
+      <GitFork size={16} />
+    </button>
+    <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} title="Adapt the forest">
+      <Zap size={16} />
+    </button>
+    <button class="icon-btn" disabled={!isForest || (app.session?.np ?? 1) < 2} onclick={() => quickFilter('forest.partition')} title="Repartition the forest">
+      <Split size={16} />
+    </button>
+    <button class="icon-btn" disabled={!isForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">
+      <Layers size={16} />
+    </button>
+  </div>
+
+  <div class="group" role="radiogroup" aria-label="Mouse mode">
+    {#each modes as m (m.mode)}
+      <button
+        class="icon-btn"
+        class:active={app.mode === m.mode}
+        role="radio"
+        aria-checked={app.mode === m.mode}
+        title="{m.label} ({m.key})"
+        onclick={() => (app.mode = m.mode)}
+      >
+        <m.icon size={16} />
+      </button>
+    {/each}
+  </div>
+
+  <div class="group display" aria-label="Display of the active object">
+    <select disabled={!display} value={display?.representation ?? 'surface-edges'} onchange={setRepresentation} title="Representation">
+      {#each representations as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+    </select>
+    <select disabled={!display || fields.length === 0} value={display?.coloring.field ?? 'solid'} onchange={setField} title="Color by">
+      {#each fields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+    </select>
+    {#if fieldKind === 'continuous' || fieldKind === 'ordinal'}
+      <select value={display?.coloring.colormap} onchange={setColormap} title="Color map">
+        {#each COLORMAPS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
+      </select>
+    {/if}
+  </div>
+
+  <div class="group" aria-label="Camera">
+    <button class="icon-btn" onclick={() => app.viewer?.fit()} title="Fit to view (F)"><Maximize size={16} /></button>
+    {#each [['+x', '+X'], ['-x', '−X'], ['+y', '+Y'], ['-y', '−Y'], ['+z', '+Z'], ['-z', '−Z']] as [view, label], i (view)}
+      <button class="icon-btn view" onclick={() => app.viewer?.setView(view as never)} title="Look along {label} ({i + 1})">{label}</button>
+    {/each}
+    <button class="icon-btn" onclick={() => app.viewer?.setView('iso')} title="Isometric view (0)"><Box size={16} /></button>
+    <button class="icon-btn" class:active={!app.perspective} onclick={() => (app.perspective = !app.perspective)} title="Orthographic projection">
+      <Orbit size={16} />
+    </button>
+    <button class="icon-btn" onclick={screenshot} title="Save a screenshot (PNG)"><Camera size={16} /></button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="group">
+    <button class="icon-btn" onclick={cycleTheme} title="Theme: {app.theme}">
+      {#if app.theme === 'light'}<Sun size={16} />{:else if app.theme === 'dark'}<Moon size={16} />{:else}<Monitor size={16} />{/if}
+    </button>
+    <button class="icon-btn" class:active={app.selectionPanelOpen} onclick={() => app.setSelectionPanelOpen(!app.selectionPanelOpen)} title="Selection panel">
+      <PanelRight size={16} />
+    </button>
+    <button class="icon-btn" class:active={app.consoleOpen} onclick={() => app.setConsoleOpen(!app.consoleOpen)} title="Console (`)">
+      <SquareTerminal size={16} />
+    </button>
+    <button class="icon-btn" onclick={() => app.openDialog('about')} title="About and shortcuts"><Info size={16} /></button>
+  </div>
+</header>
+
+<style>
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 4px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-left: 1px solid var(--border);
+  }
+  .display select {
+    max-width: 190px;
+  }
+  .display {
+    gap: 6px;
+  }
+  .view {
+    width: 28px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .spacer {
+    flex: 1;
+  }
+</style>

@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
+import { distinctColoring } from './coloring';
+import { HARD_CONFLICTS } from './colormaps';
+import { decodePayload } from '../api/payload';
+
+/** Two unit hexes side by side along x (VTK corner order), sharing the face x = 1. */
+function twoHexes(): MeshGeometry {
+  const points: number[] = [];
+  for (let z = 0; z <= 1; z++) for (let y = 0; y <= 1; y++) for (let x = 0; x <= 2; x++) points.push(x, y, z);
+  const id = (x: number, y: number, z: number) => x + 3 * y + 6 * z;
+  const hex = (x0: number) => [
+    id(x0, 0, 0), id(x0 + 1, 0, 0), id(x0 + 1, 1, 0), id(x0, 1, 0),
+    id(x0, 0, 1), id(x0 + 1, 0, 1), id(x0 + 1, 1, 1), id(x0, 1, 1),
+  ];
+  return {
+    points: Float32Array.from(points),
+    cellTypes: Uint8Array.from([4, 4]),
+    connectivity: Uint32Array.from([...hex(0), ...hex(1)]),
+    offsets: Uint32Array.from([0, 8, 16]),
+  };
+}
+
+/** A unit square split into two triangles (shape 3) plus a quad next to it. */
+function hybrid2d(): MeshGeometry {
+  return {
+    points: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 2, 0, 0, 2, 1, 0]),
+    cellTypes: Uint8Array.from([3, 3, 2]),
+    connectivity: Uint32Array.from([0, 1, 2, 0, 2, 3, 1, 4, 5, 2]),
+    offsets: Uint32Array.from([0, 3, 6, 10]),
+  };
+}
+
+describe('buildTopology', () => {
+  it('finds shared faces and boundary faces of hexes', () => {
+    const topo = buildTopology(twoHexes());
+    expect(topo.dim).toBe(3);
+    expect(topo.faceCount).toBe(11);
+    expect(topo.edgeCount).toBe(20);
+    expect(Array.from(topo.adjacency)).toEqual([1, 0]);
+  });
+
+  it('uses edges for the adjacency of 2D meshes', () => {
+    const topo = buildTopology(hybrid2d());
+    expect(topo.dim).toBe(2);
+    expect(topo.faceCount).toBe(3);
+    const neighbors = (c: number) => Array.from(topo.adjacency.subarray(topo.adjacencyStart[c], topo.adjacencyStart[c + 1])).sort();
+    expect(neighbors(0)).toEqual([1, 2]);
+    expect(neighbors(1)).toEqual([0]);
+    expect(neighbors(2)).toEqual([0]);
+  });
+});
+
+describe('buildSurface', () => {
+  const mesh = twoHexes();
+  const topo = buildTopology(mesh);
+
+  it('draws only boundary faces', () => {
+    const surface = buildSurface(mesh, topo);
+    expect(surface.faceCount).toBe(10);
+    expect(surface.index.length).toBe(60);
+    expect(surface.positions.length).toBe(3 * 40);
+  });
+
+  it('opens the shared face when one cell is hidden', () => {
+    const surface = buildSurface(mesh, topo, { mask: Uint8Array.from([1, 0]) });
+    expect(surface.faceCount).toBe(6);
+    expect(new Set(surface.cellIds)).toEqual(new Set([0]));
+  });
+
+  it('draws every face of every cell when shrinking', () => {
+    const surface = buildSurface(mesh, topo, { shrink: 0.5 });
+    expect(surface.faceCount).toBe(12);
+    const xs = Array.from(surface.positions.filter((_, i) => i % 3 === 0));
+    expect(Math.min(...xs)).toBeCloseTo(0.25);
+    expect(Math.max(...xs)).toBeCloseTo(1.75);
+  });
+
+  it('builds the wireframe of all unique edges', () => {
+    expect(buildWireframe(mesh, topo).positions.length).toBe(20 * 6);
+  });
+});
+
+describe('distinctColoring', () => {
+  it('never gives neighbors the same or a conflicting color on a small grid', () => {
+    // 6 x 6 grid graph with diagonals (like a quad mesh with vertex neighbors).
+    const n = 6;
+    const lists: number[][] = Array.from({ length: n * n }, () => []);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++)
+        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+          const X = x + dx, Y = y + dy;
+          if (X < n && Y >= 0 && Y < n) {
+            lists[x + n * y].push(X + n * Y);
+            lists[X + n * Y].push(x + n * y);
+          }
+        }
+    const start = new Uint32Array(n * n + 1);
+    lists.forEach((l, i) => (start[i + 1] = start[i] + l.length));
+    const adjacency = Uint32Array.from(lists.flat());
+    const slots = distinctColoring(n * n, start, adjacency);
+    const hard = new Set(HARD_CONFLICTS.map(([a, b]) => `${a},${b}`));
+    lists.forEach((l, i) =>
+      l.forEach((j) => {
+        expect(slots[i]).not.toBe(slots[j]);
+        expect(hard.has(`${slots[i]},${slots[j]}`)).toBe(false);
+      }),
+    );
+  });
+});
+
+describe('decodePayload', () => {
+  it('decodes the header and typed arrays', () => {
+    const points = new Float32Array([0, 0, 0, 1, 0, 0]);
+    const types = new Uint8Array([1]);
+    const conn = new Uint32Array([0, 1]);
+    const arrays = [
+      { name: 'points', dtype: 'f32', components: 3, count: 2, offset: 0, role: 'geometry' },
+      { name: 'cell_types', dtype: 'u8', components: 1, count: 1, offset: 24, role: 'geometry' },
+      { name: 'connectivity', dtype: 'u32', components: 1, count: 2, offset: 32, role: 'geometry' },
+    ];
+    let text = JSON.stringify({ kind: 'forest', object: 3, dim: 1, num_cells: 1, num_points: 2, origin: [0, 0, 0], bbox: [0, 0, 0, 1, 0, 0], mpi_size: 1, cells_per_rank: [1], arrays });
+    while (text.length % 8) text += ' ';
+    const buffer = new ArrayBuffer(16 + text.length + 40);
+    const view = new DataView(buffer);
+    'T8GM'.split('').forEach((ch, i) => view.setUint8(i, ch.charCodeAt(0)));
+    view.setUint32(4, 1, true);
+    view.setUint32(8, text.length, true);
+    new Uint8Array(buffer, 16, text.length).set(new TextEncoder().encode(text));
+    const data = 16 + text.length;
+    new Float32Array(buffer, data, 6).set(points);
+    new Uint8Array(buffer, data + 24, 1).set(types);
+    new Uint32Array(buffer, data + 32, 2).set(conn);
+    const mesh = decodePayload(buffer);
+    expect(mesh.numCells).toBe(1);
+    expect(Array.from(mesh.points)).toEqual(Array.from(points));
+    expect(Array.from(mesh.offsets)).toEqual([0, 2]);
+    expect(mesh.object).toBe(3);
+  });
+});
