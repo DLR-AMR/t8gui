@@ -9,9 +9,7 @@ A self-hosted, browser-based GUI for [t8code](https://github.com/DLR-AMR/t8code)
 
 `t8gui` is an application you run yourself, not a website. A small C++ server serves the interface on `localhost`. It starts t8code with the number of MPI processes you choose in the browser.
 
-```
-browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Unix socket──▶ mpiexec -n N t8gui-worker (t8code)
-```
+__DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with our usual strive for human based quality assurance and human understanding of code. Nobody in our team has the capabilities and time to maintain a GUI for t8code. This codebase is also not critical in anyway and just for demonstration purposes.
 
 ## Features
 
