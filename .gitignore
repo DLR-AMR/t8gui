@@ -29,5 +29,6 @@ __pycache__/
 *.vtu
 *.pvtu
 *.vtk
+!/test/data/*.vtu
 /t8gui-session-*/
 *.log

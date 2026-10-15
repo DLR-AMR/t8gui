@@ -204,6 +204,22 @@ def main():
         check(not reply["ok"] and "quadrilaterals and triangles" in reply["error"]
               and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
               "hanging nodes of hexahedra are refused without crashing the worker")
+
+        # Optional t8code features: VTK files and CAD geometry are read when t8code has them, refused otherwise.
+        capabilities = client.json("GET", "/api/status")[1]["result"]["session"]["capabilities"]
+        data_dir = os.path.abspath(args.data)
+        _, reply = client.json("POST", "/api/command",
+                               {"cmd": "cmesh.vtk", "args": {"path": os.path.join(data_dir, "test_vtk_tri.vtu")}})
+        if capabilities["vtk"]:
+            check(reply["ok"] and reply["result"]["info"]["num_trees"] == 200, "VTK file is read")
+        else:
+            check(not reply["ok"] and "VTK" in reply["error"], "VTK files are refused without VTK")
+        _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.msh", "args": {
+            "path": os.path.join(data_dir, "cad_component_quad.msh"), "dim": 2, "use_cad": True}})
+        if capabilities["occ"]:
+            check(reply["ok"] and reply["result"]["info"]["num_trees"] == 24, "Gmsh file with CAD geometry is read")
+        else:
+            check(not reply["ok"] and "OpenCASCADE" in reply["error"], "CAD geometry is refused without OpenCASCADE")
     finally:
         server.send_signal(signal.SIGTERM)
         try:

@@ -25,6 +25,8 @@ t8gui runs on **Linux with glibc 2.34 or newer**, for example Ubuntu 22.04, Debi
 | zlib development files | optional | without them, libsc downloads and builds zlib-ng |
 | Ninja | optional | faster builds; Make works too (leave out `-G Ninja`) |
 | gmsh | optional | opening `.msh` files that t8code can't read, and geometry files (see below) |
+| VTK | optional | reading `.vtu`, `.vtp`, `.pvtu` and `.pvtp` files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
+| OpenCASCADE | optional | curved geometry from CAD files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
 
 Tested with Ubuntu 24.04 (also under WSL2), GCC 13.3, MPICH 5.0, Open MPI 4.1, CMake 3.28, Node.js 24 and gmsh 4.12. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 
@@ -40,6 +42,7 @@ Tested with Ubuntu 24.04 (also under WSL2), GCC 13.3, MPICH 5.0, Open MPI 4.1, C
 ```sh
 sudo apt install build-essential cmake ninja-build git libmpich-dev mpich zlib1g-dev python3
 sudo apt install gmsh     # optional
+sudo apt install libvtk9-dev libocct-foundation-dev libocct-modeling-data-dev libocct-modeling-algorithms-dev     # optional, see below
 ```
 
 If Open MPI is installed as well, `mpicc` and `mpiexec` may still point to it, because Debian prefers Open MPI. Then configure with `-DMPI_EXECUTABLE_SUFFIX=.mpich`, which selects `mpicc.mpich` and `mpiexec.mpich`.
@@ -132,13 +135,42 @@ cmake -S . -B build -G Ninja -DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<t8code
 - **libsc and p4est** are taken from the same directory.
 - **Shared libraries:** if t8code is a shared library outside the default library path, add `-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON` so the installed worker finds it.
 
-**VTK and OpenCASCADE.** t8code looks for them with `find_package`. If they are installed in a non-default location, add `-DVTK_DIR=<dir>` or `-DOpenCASCADE_DIR=<dir>`, the directories that contain `vtk-config.cmake` and `OpenCASCADEConfig.cmake`.
-
 **No network access.** Prepare on a machine that has network access, then build on the other one:
 1. Configure there once and copy the downloaded sources in `build/_deps/<name>-src`.
 2. Pass them with `-DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir>` for `T8CODE`, `SC`, `P4EST`, `GOOGLETEST`, `NLOHMANN_JSON` and `HTTPLIB`.
 3. Build the web interface on the first machine as well (`npm ci && npm run build` in `frontend/`).
 4. Configure with `-DT8GUI_BUILD_FRONTEND=OFF`, and after installing, copy `frontend/dist/` to `<prefix>/share/t8gui/www/`.
+
+### VTK and OpenCASCADE
+
+Two optional libraries add features to t8code:
+- **VTK:** reading `.vtu`, `.vtp`, `.pvtu` and `.pvtp` files. VTK exports are then also written through the VTK library.
+- **OpenCASCADE:** curved geometry from CAD files (see the README).
+
+To use them, switch them on and point t8code at the installations:
+
+```sh
+cmake -S . -B build -G Ninja \
+  -DT8GUI_T8CODE_ENABLE_VTK=ON -DVTK_DIR=<vtk>/lib/cmake/vtk-9.2 \
+  -DT8GUI_T8CODE_ENABLE_OCC=ON \
+  -DOpenCASCADE_INCLUDE_DIR=<occ>/include/opencascade -DOpenCASCADE_LINK_DIRECTORY=<occ>/lib \
+  -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
+```
+
+- **Finding VTK:** `VTK_DIR` is the directory that contains `vtk-config.cmake`. System packages need no path.
+- **Finding OpenCASCADE:** t8code uses its own `FindOpenCASCADE.cmake`.
+  - **System packages:** found in `/usr/include/opencascade` without help.
+  - **Other installations:** give the include and library directories as above. `OpenCASCADE_DIR`, `CASROOT` and `CMAKE_PREFIX_PATH` don't work for OpenCASCADE 7, which puts its headers in `include/opencascade`.
+- **Linking:** t8code, libsc and p4est are linked into the worker statically, but VTK and OpenCASCADE stay shared libraries. The worker must find them when it starts:
+  - **Direct dependencies:** the worker's RPATH lists the directories of the libraries it links directly. This holds in the build tree and, with `-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON`, also after installing.
+  - **Their dependencies** are only found through those libraries' own RPATH. VTK's libraries have one (`$ORIGIN`). OpenCASCADE built from source usually has none, so put its `lib` directory into `LD_LIBRARY_PATH`, or build OpenCASCADE with an RPATH.
+  - **`LIBRARY_PATH`:** if it contains these directories while configuring, CMake treats them as system directories and adds no RPATH at all. Then `LD_LIBRARY_PATH` must contain them.
+  - **Checking:** run `ldd build/src/worker/t8gui-worker | grep "not found"` in a shell without `LD_LIBRARY_PATH`. It should print nothing.
+- **Same MPI:** VTK's MPI module must use the same MPI as t8gui. Ubuntu's `libvtk9-dev` is built with Open MPI, so use Open MPI for t8gui as well, or build VTK yourself with MPICH. Check with `ldd <vtk>/lib/libvtkParallelMPI-*.so | grep libmpi`.
+- **Checking the result:**
+  - The configure output prints `Found VTK` and `Found OpenCASCADE`.
+  - In the GUI, VTK files become readable and the CAD option in the Open dialog can be switched on.
+- **Tested** with VTK 9.2.6 and OpenCASCADE 7.7.0, both built from source. The Ubuntu packages (VTK 9.1, OpenCASCADE 7.6) are not tested.
 
 ## Remote machines and clusters
 
@@ -185,6 +217,8 @@ t8gui stores nothing else. Each run uses a temporary directory in `$TMPDIR` (def
 | Configure prints `npm not found, the web UI is not built`, and the browser shows "t8gui server is running" instead of the interface | Install Node.js ≥ 22.12 and configure again, or pass `-DT8GUI_NPM=<path to npm>`. |
 | `npm ci` or `npm run build` fails | Check `node --version`: the build needs Node.js ≥ 22.12. |
 | `Could NOT find Python3` | Install Python 3 or configure with `-DT8GUI_BUILD_TESTS=OFF`. |
+| `Cannot find OCC include dir` | t8code's `FindOpenCASCADE.cmake` does not find an OpenCASCADE outside `/usr`. Pass `-DOpenCASCADE_INCLUDE_DIR` and `-DOpenCASCADE_LINK_DIRECTORY`, see [VTK and OpenCASCADE](#vtk-and-opencascade). |
+| `Could not find a package configuration file provided by "VTK"` | Pass `-DVTK_DIR=<vtk>/lib/cmake/vtk-<version>`. |
 | `Could NOT find MPI` | Install the MPI development files (`libmpich-dev`), or load your MPI module before configuring. |
 | `Found MPI_C:` names the library of another MPI | `CMAKE_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` in the environment contain system library directories, which CMake searches before the directory of the MPI. Unset them and configure in a new build directory. |
 | `'close_range' was not declared` | glibc is older than 2.34, see [Requirements](#requirements). |
