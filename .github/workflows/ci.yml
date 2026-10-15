@@ -7,15 +7,13 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
-    env:
-      OMPI_MCA_rmaps_base_oversubscribe: 1
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build libopenmpi-dev openmpi-bin zlib1g-dev gmsh
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libmpich-dev mpich zlib1g-dev gmsh
 
       - uses: actions/setup-node@v4
         with:
@@ -30,7 +28,7 @@ jobs:
           key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMPI_EXECUTABLE_SUFFIX=.mpich
 
       - name: Build
         run: cmake --build build

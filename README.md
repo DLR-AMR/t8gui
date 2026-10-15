@@ -10,7 +10,7 @@ A self-hosted, browser-based GUI for [t8code](https://github.com/DLR-AMR/t8code)
 `t8gui` is an application you run yourself, not a website. A small C++ server serves the interface on `localhost`. It starts t8code with the number of MPI processes you choose in the browser.
 
 ```
-browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Unix socket──▶ mpirun -n N t8gui-worker (t8code)
+browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Unix socket──▶ mpiexec -n N t8gui-worker (t8code)
 ```
 
 ## Features
@@ -55,7 +55,7 @@ browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Uni
 
 ## Building
 
-You need Linux, CMake ≥ 3.19, a C++20 compiler, MPI, Git and Node.js ≥ 22.12. The first configure downloads t8code v4.0.0-26.10, which is then built along with t8gui.
+You need Linux, CMake ≥ 3.19, a C++20 compiler, MPI (preferably MPICH), Git and Node.js ≥ 22.12. The first configure downloads t8code v4.0.0-26.10, which is then built along with t8gui.
 
 ```sh
 cmake -S . -B build -G Ninja
@@ -66,7 +66,6 @@ cmake --install build --prefix ~/.local     # optional
 [INSTALL.md](INSTALL.md) covers:
 - requirements per distribution
 - installing
-- Docker
 - build options
 - clusters
 - troubleshooting
@@ -103,7 +102,7 @@ docker build -f docker/Dockerfile -t t8gui .
 docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8gui
 ```
 
-Open the printed link. Meshes in the mounted directory appear in the file browser. See [INSTALL.md](INSTALL.md#docker) for the options.
+Open the printed link. Meshes in the mounted directory appear in the file browser.
 
 ## Development
 

@@ -5,41 +5,44 @@ One CMake build produces the three parts of t8gui:
 | Part | Installed as | Purpose |
 |---|---|---|
 | Server | `bin/t8gui` | Serves the web interface and the API, and starts the worker |
-| Worker | `bin/t8gui-worker` | The t8code program, started by the server through `mpirun` |
+| Worker | `bin/t8gui-worker` | The t8code program, started by the server through `mpiexec` |
 | Web interface | `share/t8gui/www/` | Static files, built with npm |
 
 The build downloads and compiles t8code v4.0.0-26.10 together with libsc and p4est and links them into the worker statically. You don't need a t8code installation.
 
 ## Requirements
 
-t8gui runs on **Linux with glibc 2.34 or newer**, for example Ubuntu 22.04, Debian 12, RHEL 9 or later. On Windows, use WSL2. On macOS, use the [Docker image](#docker).
+t8gui runs on **Linux with glibc 2.34 or newer**, for example Ubuntu 22.04, Debian 12, RHEL 9 or later. On Windows, use WSL2.
 
 | Tool | Version | Needed for |
 |---|---|---|
 | CMake | ≥ 3.19 | |
 | C and C++ compiler | C++20 | |
-| MPI with development files | e.g. Open MPI or MPICH | building and running the worker |
+| MPI with development files | MPICH recommended; Open MPI works too | building and running the worker |
 | Git | | downloading t8code, libsc and p4est |
 | Node.js with npm | ≥ 22.12 (LTS 22 or 24) | building the web interface |
 | Python 3 | | the tests; configure with `-DT8GUI_BUILD_TESTS=OFF` to skip them |
 | zlib development files | optional | without them, libsc downloads and builds zlib-ng |
 | Ninja | optional | faster builds; Make works too (leave out `-G Ninja`) |
-| gmsh | optional | converting older, binary and higher-order `.msh` files and meshing geometry files, at run time |
+| gmsh | optional | opening `.msh` files that t8code can't read, and geometry files (see below) |
 
-Tested with Ubuntu 24.04 (also under WSL2), GCC 13.3, Open MPI 4.1.6, CMake 3.28, Node.js 24 and gmsh 4.12. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+Tested with Ubuntu 24.04 (also under WSL2), GCC 13.3, MPICH 5.0, Open MPI 4.1, CMake 3.28, Node.js 24 and gmsh 4.12. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+
+**gmsh** is optional:
+- **What t8code reads itself:** ASCII `.msh` files in format 4.1 with first-order elements.
+- **What t8gui uses gmsh for:**
+  - converting all other `.msh` files: format 2.2 or 4.0, binary, or higher-order elements
+  - meshing geometry files (`.geo`, `.step`, `.brep`, …)
+- **Without gmsh:** these files can't be opened. Everything else works, including all built-in example meshes.
 
 **Debian and Ubuntu:**
 
 ```sh
-sudo apt install build-essential cmake ninja-build git libopenmpi-dev openmpi-bin zlib1g-dev python3 gmsh
+sudo apt install build-essential cmake ninja-build git libmpich-dev mpich zlib1g-dev python3
+sudo apt install gmsh     # optional
 ```
 
-**Fedora:**
-
-```sh
-sudo dnf install gcc-c++ cmake ninja-build git openmpi-devel zlib-devel python3 gmsh
-module load mpi/openmpi-x86_64     # in a new shell; puts mpicc and mpirun on the PATH
-```
+If Open MPI is installed as well, `mpicc` and `mpiexec` may still point to it, because Debian prefers Open MPI. Then configure with `-DMPI_EXECUTABLE_SUFFIX=.mpich`, which selects `mpicc.mpich` and `mpiexec.mpich`.
 
 **Node.js:** distributions often ship an older version (Ubuntu 24.04 has 18). Install a current LTS release from [nodejs.org](https://nodejs.org), with [nvm](https://github.com/nvm-sh/nvm) (`nvm install 24`), or from conda-forge (`conda create -n node -c conda-forge nodejs=24`, then `conda activate node`). Node.js is only needed for building, not for running t8gui.
 
@@ -65,7 +68,7 @@ This installs:
 <prefix>/share/t8gui/www/
 ```
 
-The server finds the worker and the web interface relative to its own location, so you can move the installed directory. At run time, the worker needs the MPI library and `mpirun` it was built with.
+The server finds the worker and the web interface relative to its own location, so you can move the installed directory. At run time, the worker needs the MPI library it was built with. t8gui starts it with the `mpiexec` that CMake found for that MPI; it is shown as `launcher:` when t8gui starts, and `--mpi-launcher` overrides it.
 
 Start t8gui and open the link it prints:
 
@@ -94,27 +97,10 @@ cd frontend && npx playwright install chromium    # --with-deps also installs th
 To check only MPI and t8code, run the worker's self-test:
 
 ```sh
-mpirun -n 2 build/src/worker/t8gui-worker --selftest test/data/circlesquare_hybrid_hole.msh 2 2
+mpiexec -n 2 build/src/worker/t8gui-worker --selftest test/data/circlesquare_hybrid_hole.msh 2 2
 ```
 
 It reads the mesh, refines it uniformly to level 2 and prints `selftest: 196 trees, level 2, 3136 global elements on 2 ranks`.
-
-## Docker
-
-The image contains t8gui, Open MPI and gmsh, and runs t8gui as an unprivileged user.
-
-```sh
-docker build -f docker/Dockerfile -t t8gui .
-docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8gui
-```
-
-- **Link and port:** open the printed link. If you publish another host port, for example `-p 127.0.0.1:9000:8080`, change the port in the link.
-- **Keeping it private:** `127.0.0.1:` keeps the port on your machine. Without it, Docker publishes the port on all network interfaces. The token is still required there, but it is sent unencrypted.
-- **Your meshes:** the mounted directory appears in the file browser.
-- **Shared memory:** `--shm-size=1g` gives Open MPI's shared-memory transport more room than Docker's default of 64 MB.
-- **Server options:** arguments after the image name are passed to `t8gui`. Examples: `--max-np 8`, or `--token <secret>` for a link that stays the same across restarts.
-- **Without gmsh:** `--build-arg WITH_GMSH=0` leaves gmsh out of the image.
-- **Build time and size:** building takes a few minutes and needs network access. The image is about 750 MB.
 
 ## Build options
 
@@ -131,13 +117,18 @@ docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8g
 | `T8GUI_NPM` | `npm` on the `PATH` | npm used for the web interface |
 | `T8GUI_BUILD_TESTS` | `ON` | build the tests (needs Python 3) |
 
+**Choosing the MPI.**
+- **Default:** CMake uses the MPI whose `mpicc` comes first on the `PATH`, for example after `module load mpich`.
+- **Explicit choice:** pass all three of `-DMPI_C_COMPILER=<dir>/mpicc -DMPI_CXX_COMPILER=<dir>/mpicxx -DMPIEXEC_EXECUTABLE=<dir>/mpiexec`.
+- **Checking:** the `Found MPI_C:` line of the configure output names the library. t8gui starts the worker with the `mpiexec` of the same MPI.
+
 **Installed t8code.** To build against your own t8code installation, for example a development version:
 
 ```sh
 cmake -S . -B build -G Ninja -DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<t8code-prefix>/cmake
 ```
 
-- **Requirements:** that t8code must be built with MPI and have the API of v4.0.0-26.10.
+- **Requirements:** that t8code must be built with MPI (the same MPI as t8gui) and have the API of v4.0.0-26.10.
 - **libsc and p4est** are taken from the same directory.
 - **Shared libraries:** if t8code is a shared library outside the default library path, add `-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON` so the installed worker finds it.
 
@@ -165,7 +156,7 @@ Then open the printed link on your computer. If port 8080 is taken, `--strict-po
 **Clusters.** The worker connects to the server through a Unix socket, so MPI rank 0 must run on the node where `t8gui` runs.
 - **Where to run it:** start t8gui inside a job, for example an interactive one.
 - **Reaching it:** tunnel to that node, e.g. `ssh -L 8080:localhost:8080 -J <login-node> <compute-node>`, if your cluster allows SSH to the nodes of your jobs.
-- **Launcher:** `--mpi-launcher` replaces the default `mpirun` command, with `{np}` standing for the number of processes, e.g. `--mpi-launcher "srun -n {np}"`.
+- **Launcher:** `--mpi-launcher` replaces the default `mpiexec` command, with `{np}` standing for the number of processes, e.g. `--mpi-launcher "srun -n {np}"`.
 
 ## Updating and uninstalling
 
@@ -194,12 +185,13 @@ t8gui stores nothing else. Each run uses a temporary directory in `$TMPDIR` (def
 | Configure prints `npm not found, the web UI is not built`, and the browser shows "t8gui server is running" instead of the interface | Install Node.js ≥ 22.12 and configure again, or pass `-DT8GUI_NPM=<path to npm>`. |
 | `npm ci` or `npm run build` fails | Check `node --version`: the build needs Node.js ≥ 22.12. |
 | `Could NOT find Python3` | Install Python 3 or configure with `-DT8GUI_BUILD_TESTS=OFF`. |
-| `Could NOT find MPI` | Install the MPI development files. On Fedora, run `module load mpi/openmpi-x86_64` first. |
+| `Could NOT find MPI` | Install the MPI development files (`libmpich-dev`), or load your MPI module before configuring. |
+| `Found MPI_C:` names the library of another MPI | `CMAKE_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` in the environment contain system library directories, which CMake searches before the directory of the MPI. Unset them and configure in a new build directory. |
 | `'close_range' was not declared` | glibc is older than 2.34, see [Requirements](#requirements). |
-| Starting a session fails, and the console shows `mpirun has detected an attempt to run as root` | Run t8gui as a normal user, or set `OMPI_ALLOW_RUN_AS_ROOT=1` and `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`. |
-| `There are not enough slots available` | Add `--oversubscribe` to your `--mpi-launcher`. The default launcher for Open MPI already includes it. |
+| `t8code runs on 1 MPI process(es) instead of 4`, or the console shows `MPI_Init` failing (e.g. `unsupported PMI version`) | The launcher belongs to another MPI than the one t8gui was built with. Configure with the right MPI (see [Choosing the MPI](#build-options)), or pass a matching `--mpi-launcher`. |
 | `the worker did not connect within … s` | Run the self-test with the same launcher to see MPI's error. On clusters, rank 0 must run on the node of the server. |
+| Open MPI reports `There are not enough slots available` | Add `--oversubscribe` to your `--mpi-launcher`. The default launcher for Open MPI already includes it. |
 | The printed link uses another port than 8080 | Port 8080 was taken, so t8gui used the next free one. Choose a port with `--port`, or add `--strict-port` to get an error instead. |
 | The interface asks for a token | Open the full printed link once; it stores the token in a cookie. A restart creates a new token unless you pass `--token`. |
-| The start output says `gmsh: not available` | Install gmsh or pass `--gmsh <path>`. Without gmsh, t8gui still reads ASCII MSH 4.1 files with first-order elements, and all built-in examples work. |
+| The start output says `gmsh: not available` | Install gmsh, or pass `--gmsh <path>` if it isn't on the `PATH`. See [Requirements](#requirements) for what needs it. |
 | The 3D view stays empty | The browser needs WebGL 2. Enable hardware acceleration in its settings and check <https://get.webgl.org/webgl2/>. |
