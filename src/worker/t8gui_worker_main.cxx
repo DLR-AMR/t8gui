@@ -313,6 +313,14 @@ run_script (t8gui_worker &worker, const std::string &path)
 {
   std::unique_ptr<script_channel> source;
   int loaded = 1;
+  if (worker.rank != 0) {
+    /* Rank 0 prints the replies to stdout. Launchers merge the output of all ranks into one stream and may split
+     * lines while doing so (MPICH's Hydra does), so the log lines of the other ranks go to stderr. */
+    std::fflush (stdout);
+    if (dup2 (STDERR_FILENO, STDOUT_FILENO) < 0) {
+      std::perror ("t8gui-worker: cannot send the output of this rank to stderr");
+    }
+  }
   if (worker.rank == 0) {
     std::ifstream file (path);
     std::stringstream buffer;
