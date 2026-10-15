@@ -57,7 +57,7 @@ usage ()
     "  --np <n>               start t8code with n processes right away instead of asking in the browser\n"
     "  --max-np <n>           largest number of processes the browser may request (default: number of cores)\n"
     "  --mpi-launcher <cmd>   launcher template, {np} is replaced, e.g. \"srun -n {np}\"; \"none\" runs the worker\n"
-    "                         directly (one process)\n"
+    "                         directly (one process); default: mpiexec of the MPI t8gui was built with\n"
     "  --worker <path>        t8gui-worker executable\n"
     "  --static-dir <dir>     directory of the built web interface\n"
     "  --token <token>        access token (default: random); --no-token disables authentication\n"
@@ -91,13 +91,22 @@ first_existing (const std::vector<fs::path> &candidates, bool directory)
   return std::string ();
 }
 
-/** Pick a launcher matching the installed MPI. */
+/** Pick a launcher matching the MPI the worker is linked with. CMake found its mpiexec; the first mpirun on the
+ * PATH may belong to another MPI (e.g. Open MPI next to MPICH on Debian), which would start n unrelated
+ * single-process jobs instead of one job with n processes. */
 void
 detect_launcher (t8gui_server_config &config)
 {
-  const std::string mpirun = t8gui_find_executable ("mpirun");
-  const std::string mpiexec = t8gui_find_executable ("mpiexec");
-  const std::string program = !mpirun.empty () ? mpirun : mpiexec;
+  std::string program;
+#ifdef T8GUI_MPIEXEC
+  if (access (T8GUI_MPIEXEC, X_OK) == 0) {
+    program = T8GUI_MPIEXEC;
+  }
+#endif
+  if (program.empty ()) {
+    const std::string mpirun = t8gui_find_executable ("mpirun");
+    program = !mpirun.empty () ? mpirun : t8gui_find_executable ("mpiexec");
+  }
   if (program.empty ()) {
     config.launcher = "none";
     config.mpi_flavor = "no MPI launcher found";
@@ -105,14 +114,20 @@ detect_launcher (t8gui_server_config &config)
   }
   std::string version;
   t8gui_run ({ program, "--version" }, version, 20);
-  const std::string first_line = version.substr (0, version.find ('\n'));
+  config.mpi_flavor = version.substr (0, version.find ('\n'));
   if (version.find ("Open MPI") != std::string::npos || version.find ("OpenRTE") != std::string::npos) {
     config.launcher = program + " -n {np} --oversubscribe --bind-to none";
+    return;
   }
-  else {
-    config.launcher = program + " -n {np}";
+  config.launcher = program + " -n {np}";
+  /* MPICH's Hydra prints "HYDRA build details:" followed by "    Version:   4.2.0". */
+  const size_t version_key = version.find ("Version:");
+  const size_t start
+    = version_key == std::string::npos ? version_key : version.find_first_not_of (" \t", version_key + 8);
+  if (version.rfind ("HYDRA", 0) == 0 && start != std::string::npos) {
+    const size_t end = version.find_first_of ("\r\n", start);
+    config.mpi_flavor = "MPICH Hydra " + version.substr (start, end == std::string::npos ? end : end - start);
   }
-  config.mpi_flavor = first_line;
 }
 
 void

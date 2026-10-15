@@ -391,8 +391,24 @@ t8gui_session::start (int new_np, std::string &error)
     current = state::running;
   }
   const t8gui_command_result hello_result = execute_locked ({ { "cmd", "hello" } }, false);
+  std::string failure;
+  int mpi_size = 0;
+  if (hello_result.ok && hello_result.reply.is_object () && hello_result.reply.contains ("result")
+      && hello_result.reply["result"].is_object ()) {
+    mpi_size = hello_result.reply["result"].value ("mpi_size", 0);
+  }
   if (!hello_result.ok) {
-    error = "the worker did not answer: " + hello_result.error;
+    failure = "the worker did not answer: " + hello_result.error;
+  }
+  else if (mpi_size != new_np) {
+    /* A launcher of another MPI starts np unrelated single-process jobs instead of one job with np processes. */
+    failure = "t8code runs on " + std::to_string (mpi_size) + " MPI process(es) instead of " + std::to_string (new_np)
+              + ": the MPI launcher probably belongs to another MPI than the one t8gui-worker was built with "
+                "(see --mpi-launcher)";
+  }
+  if (!failure.empty ()) {
+    error = failure;
+    events.log ("server", "Starting the worker failed: " + error);
     {
       std::lock_guard<std::mutex> lock (state_mutex);
       stopping = true;

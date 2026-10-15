@@ -11,3 +11,7 @@ target_link_libraries (t8gui PRIVATE t8gui_common httplib::httplib nlohmann_json
                                      t8gui_warnings)
 target_compile_definitions (t8gui PRIVATE T8GUI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 install (TARGETS t8gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT t8gui)
+# Start the worker with the launcher of the MPI it is linked with, not with whichever mpirun is first on the PATH.
+if (T8GUI_BUILD_WORKER AND MPIEXEC_EXECUTABLE)
+  target_compile_definitions (t8gui PRIVATE T8GUI_MPIEXEC="${MPIEXEC_EXECUTABLE}")
+endif ()
