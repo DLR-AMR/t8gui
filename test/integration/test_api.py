@@ -78,6 +78,36 @@ def decode_payload(data):
     return magic, version, header
 
 
+def hanging_edges(client, object_id):
+    """Edges of a 2D mesh in the unit square that belong to one cell but are not on the boundary."""
+    status, data = client.request("GET", f"/api/objects/{object_id}/mesh")
+    check(status == 200, "mesh payload")
+    _, _, header = decode_payload(data)
+    start = 16 + struct.unpack("<I", data[8:12])[0]
+    arrays = {}
+    for d in header["arrays"]:
+        code = {"u8": "B", "u16": "H", "u32": "I", "f32": "f", "f64": "d"}[d["dtype"]]
+        arrays[d["name"]] = struct.unpack_from(f"<{d['count'] * d['components']}{code}", data, start + d["offset"])
+    origin, points = header["origin"], arrays["points"]
+    corners = {2: 4, 3: 3}  # quad, triangle (VTK corner order: edges between consecutive corners)
+    uses, position = {}, 0
+    for shape in arrays["cell_types"]:
+        cell = arrays["connectivity"][position:position + corners[shape]]
+        for k in range(len(cell)):
+            edge = tuple(sorted((cell[k], cell[(k + 1) % len(cell)])))
+            uses[edge] = uses.get(edge, 0) + 1
+        position += corners[shape]
+
+    def coordinate(point, c):
+        return points[3 * point + c] + origin[c]
+
+    def on_boundary(a, b):
+        return any(abs(coordinate(a, c) - side) < 1e-9 and abs(coordinate(b, c) - side) < 1e-9
+                   for c in (0, 1) for side in (0.0, 1.0))
+
+    return sum(1 for (a, b), n in uses.items() if n == 1 and not on_boundary(a, b))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", required=True)
@@ -152,6 +182,28 @@ def main():
         _, state = client.json("GET", "/api/state")
         check([e["cmd"] for e in state["result"]["journal"]] == ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh"],
               "journal holds the four pipeline steps")
+
+        # Subelement scheme: adapting keeps a quad mesh conforming, also when it has subelements already. t8code can
+        # not resolve hanging nodes of hexahedra; that must be refused instead of aborting the worker.
+        sub = client.command("forest.uniform", cmesh=cmesh["id"], level=2, scheme="subelement")
+        sphere = {"type": "sphere", "center": [0.5, 0.5, 0], "radius": 0.3, "region": "surface"}
+        resolved = client.command("forest.adapt", forest=sub["id"], criterion=sphere, recursive=True, max_level=4)
+        check(resolved["info"]["subelements"] and hanging_edges(client, resolved["id"]) == 0,
+              "adapting in the subelement scheme resolves the hanging nodes")
+        again = client.command("forest.adapt", forest=resolved["id"],
+                               criterion={"type": "selection", "action": "refine", "elements": [0, 5]})
+        check(again["info"]["subelements"] and hanging_edges(client, again["id"]) == 0,
+              "adapting a forest with subelements keeps it conforming")
+        plain = client.command("forest.adapt", forest=sub["id"], criterion=sphere, recursive=True, max_level=4,
+                               resolve_hanging_nodes=False)
+        check(hanging_edges(client, plain["id"]) > 0, "without resolving, the hanging nodes remain")
+        hexes = client.command("cmesh.example", example="hypercube", params={"eclass": "hex"})
+        hex_forest = client.command("forest.uniform", cmesh=hexes["id"], level=1, scheme="subelement")
+        _, reply = client.json("POST", "/api/command",
+                               {"cmd": "forest.remove_hanging_nodes", "args": {"forest": hex_forest["id"]}})
+        check(not reply["ok"] and "quadrilaterals and triangles" in reply["error"]
+              and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
+              "hanging nodes of hexahedra are refused without crashing the worker")
     finally:
         server.send_signal(signal.SIGTERM)
         try:

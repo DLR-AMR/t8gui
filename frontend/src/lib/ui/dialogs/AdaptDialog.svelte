@@ -34,6 +34,7 @@
   let maxLevelInput = $state((app.object((app.dialogContext.forest as number) ?? -1)?.info.max_level ?? 0) + 3);
   let balance = $state(true);
   let partition = $state(false);
+  let resolve = $state(true);
   let working = $state(false);
 
   function round(v: number) {
@@ -42,6 +43,10 @@
 
   const geometric = $derived(criterion === 'sphere' || criterion === 'plane');
   const recursiveAllowed = $derived(geometric || criterion === 'level_below');
+  const subelementScheme = $derived(forest?.info.scheme === 'subelement');
+  const resolvable = $derived(subelementScheme && !!forest?.info.resolves_hanging_nodes);
+  // t8code can not resolve hanging nodes once elements were deleted.
+  const deleting = $derived(criterion === 'selection' && selectionAction === 'remove');
 
   async function apply() {
     let c: Record<string, unknown>;
@@ -68,6 +73,7 @@
         c = { type: 'selection', action: selectionAction, elements: app.selection.cells };
     }
     const args: Record<string, unknown> = { forest: forestId, criterion: c, balance, partition };
+    if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !deleting;
     const isRecursive = recursiveAllowed && recursive && !(geometric && coarsenElsewhere);
     args.recursive = isRecursive;
     if (isRecursive || criterion === 'level_below') args.max_level = criterion === 'level_below' ? targetLevel : maxLevelInput;
@@ -139,6 +145,17 @@
     {/if}
   {/if}
   <label class="field"><span>Afterwards</span><span class="row"><label><input type="checkbox" bind:checked={balance} /> 2:1 balance</label><label><input type="checkbox" bind:checked={partition} disabled={(app.session?.np ?? 1) < 2} /> repartition</label></span></label>
+  {#if resolvable}
+    <label class="field">
+      <span>Hanging nodes</span>
+      <span><input type="checkbox" bind:checked={resolve} disabled={deleting} /> resolve with subelements (conforming result)</span>
+    </label>
+  {:else if subelementScheme}
+    <p class="muted small">t8code's subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles.</p>
+  {/if}
+  {#if forest?.info.subelements}
+    <p class="muted small">The subelements are removed before adapting{resolvable && resolve && !deleting ? ' and built again afterwards' : ''}. Selected subelements stand for the element they belong to.</p>
+  {/if}
 
   {#snippet footer()}
     <button class="btn" onclick={() => (app.dialog = null)}>Cancel</button>

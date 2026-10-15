@@ -17,6 +17,7 @@
 */
 
 #include "t8gui_info.hxx"
+#include "t8gui_forest_ops.hxx"
 
 #include <t8_forest/t8_forest_geometrical.h>
 #include <t8_forest/t8_forest_subelement.hxx>
@@ -161,6 +162,7 @@ t8gui_forest_info (t8gui_worker &worker, t8gui_object &object, const t8gui_json 
   if (object.scheme == t8gui_scheme_kind::subelement) {
     object.has_subelements = t8_forest_has_subelements (forest);
     info["subelements"] = object.has_subelements;
+    info["resolves_hanging_nodes"] = t8gui_resolves_hanging_nodes (worker, tree_classes);
     /* t8_forest_is_conforming aborts on subelements and needs ghosts on more than one process. */
     if (!object.has_subelements && (worker.size == 1 || object.has_ghosts)) {
       info["conforming"] = t8_forest_is_conforming (forest);

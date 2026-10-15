@@ -46,7 +46,9 @@
   const fields = $derived(mesh ? fieldOptions(mesh) : []);
   const fieldKind = $derived(fields.find((f) => f.id === display?.coloring.field)?.kind);
   const canForest = $derived(app.running && active?.kind === 'cmesh');
-  const isForest = $derived(app.running && active?.kind === 'forest' && !active.info.subelements);
+  const isForest = $derived(app.running && active?.kind === 'forest');
+  // Subelements must be discarded before a forest can be partitioned or balanced; adapting does that itself.
+  const plainForest = $derived(isForest && !active?.info.subelements);
 
   function setRepresentation(event: Event) {
     if (active) app.updateDisplay(active.id, (d) => (d.representation = (event.target as HTMLSelectElement).value as Representation));
@@ -110,10 +112,10 @@
     <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} title="Adapt the forest">
       <ActionIcon name="adapt" />
     </button>
-    <button class="icon-btn" disabled={!isForest || (app.session?.np ?? 1) < 2} onclick={() => quickFilter('forest.partition')} title="Repartition the forest">
+    <button class="icon-btn" disabled={!plainForest || (app.session?.np ?? 1) < 2} onclick={() => quickFilter('forest.partition')} title="Repartition the forest">
       <ActionIcon name="partition" />
     </button>
-    <button class="icon-btn" disabled={!isForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">
+    <button class="icon-btn" disabled={!plainForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">
       <ActionIcon name="balance" />
     </button>
   </div>

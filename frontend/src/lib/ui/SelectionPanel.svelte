@@ -7,7 +7,7 @@
   const object = $derived(app.object(objectId));
   const mesh = $derived(objectId !== null ? app.meshes[objectId] : undefined);
   const cells = $derived(app.selection.cells);
-  const isForest = $derived(object?.kind === 'forest' && !object.info.subelements);
+  const isForest = $derived(object?.kind === 'forest');
   const details = $derived(app.details);
 
   const columns = $derived.by(() => {
@@ -49,6 +49,8 @@
       forest: objectId,
       criterion: { type: 'selection', action, elements: cells },
       balance: false,
+      // Refining and coarsening keep a subelement forest conforming; t8code can not do that after deleting.
+      ...(action === 'remove' ? { resolve_hanging_nodes: false } : {}),
     });
     if (result) app.clearSelection();
   }

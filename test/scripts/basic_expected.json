@@ -25,5 +25,10 @@
   "24": { "error": "cannot read" },
   "25": { "deleted": [6, 5, 4, 3, 2, 1] },
   "26": { "num_objects": 8 },
-  "27": { "ok": true }
+  "27": { "ok": true },
+  "28": { "num_elements": 835, "subelements": true },
+  "29": { "num_elements": 852, "subelements": true },
+  "31": { "num_elements": 8 },
+  "32": { "error": "quadrilaterals and triangles" },
+  "33": { "error": "quadrilaterals and triangles" }
 }

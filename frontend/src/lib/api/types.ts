@@ -59,6 +59,8 @@ export interface ForestInfo {
   ghosts: boolean;
   balanced: boolean;
   subelements: boolean;
+  /** Subelement scheme only: t8code can resolve the hanging nodes of these element classes. */
+  resolves_hanging_nodes?: boolean;
   conforming: boolean | null;
 }
 

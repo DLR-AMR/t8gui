@@ -46,11 +46,18 @@ t8gui_uniform_validate (t8gui_worker &worker, const t8gui_object &cmesh, t8gui_s
 t8_forest_t
 t8gui_forest_uniform (t8gui_worker &worker, t8_cmesh_t cmesh, t8gui_scheme_kind scheme, int level, bool ghost);
 
+/** Can the subelement scheme resolve the hanging nodes of a forest with these trees (\a tree_classes counts trees
+ * per element class)? t8code implements it for quadrilaterals and triangles. */
+bool
+t8gui_resolves_hanging_nodes (t8gui_worker &worker, const t8gui_json &tree_classes);
+
 /** Validate and normalize an adapt request on rank 0. See the protocol documentation for the criteria. */
 bool
 t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args, std::string &error);
 
-/** Adapt a forest by a validated criterion, optionally followed by partition and balance. Collective. */
+/** Adapt a forest by a validated criterion, optionally followed by partition and balance. In the subelement scheme,
+ * existing subelements are discarded first (selected subelements stand for their element), and with
+ * resolve_hanging_nodes the result is balanced and made conforming with new subelements. Collective. */
 t8_forest_t
 t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from, const t8gui_json &args);
 

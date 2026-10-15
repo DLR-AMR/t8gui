@@ -21,6 +21,7 @@
 #include <t8_element/t8_element.h>
 #include <t8_forest/t8_forest_geometrical.h>
 #include <t8_forest/t8_forest_subelement.hxx>
+#include <t8_schemes/t8_subelement/t8_subelement.hxx>
 #include <t8_types/t8_vec.h>
 
 #include <algorithm>
@@ -67,6 +68,38 @@ bool
 contains (const std::vector<t8_gloidx_t> &sorted, t8_gloidx_t gid)
 {
   return std::binary_search (sorted.begin (), sorted.end (), gid);
+}
+
+/** Maps sorted global leaf ids of \a with_subelements to the local leaves of \a discarded, the same forest after
+ * t8_forest_discard_subelements: the subelements of a transition cell are consecutive leaves starting with child
+ * id 0, and all of them stand for one element. Both forests have the same partition, so this is local. */
+std::vector<t8_gloidx_t>
+map_to_discarded (t8_forest_t with_subelements, t8_forest_t discarded, const std::vector<t8_gloidx_t> &sorted_ids)
+{
+  const t8_scheme *scheme = t8_forest_get_scheme (with_subelements);
+  t8_gloidx_t gid = t8_forest_get_first_local_leaf_element_id (with_subelements);
+  t8_gloidx_t element = t8_forest_get_first_local_leaf_element_id (discarded) - 1;
+  auto next = std::lower_bound (sorted_ids.begin (), sorted_ids.end (), gid);
+  std::vector<t8_gloidx_t> mapped;
+  const t8_locidx_t num_trees = t8_forest_get_num_local_trees (with_subelements);
+  for (t8_locidx_t itree = 0; itree < num_trees; ++itree) {
+    const t8_eclass_t tree_class = t8_forest_get_tree_class (with_subelements, itree);
+    const t8_locidx_t num_elements = t8_forest_get_tree_num_leaf_elements (with_subelements, itree);
+    for (t8_locidx_t ielem = 0; ielem < num_elements; ++ielem, ++gid) {
+      const t8_element_t *leaf = t8_forest_get_leaf_element_in_tree (with_subelements, itree, ielem);
+      if (!t8_element_is_subelement (scheme, tree_class, leaf)
+          || scheme->element_get_child_id (tree_class, leaf) == 0) {
+        ++element;
+      }
+      if (next != sorted_ids.end () && *next == gid) {
+        if (mapped.empty () || mapped.back () != element) {
+          mapped.push_back (element);
+        }
+        ++next;
+      }
+    }
+  }
+  return mapped;
 }
 
 /** Does the element match a geometric criterion (sphere or plane)? Computes the centroid and half of
@@ -252,6 +285,19 @@ t8gui_forest_uniform (t8gui_worker &worker, t8_cmesh_t cmesh, t8gui_scheme_kind 
 }
 
 bool
+t8gui_resolves_hanging_nodes (t8gui_worker &worker, const t8gui_json &tree_classes)
+{
+  const t8_scheme *scheme = worker.scheme (t8gui_scheme_kind::subelement);
+  for (size_t c = 0; c < tree_classes.size () && c < T8_ECLASS_COUNT; ++c) {
+    if (tree_classes[c].get<long long> () > 0
+        && !t8_eclass_scheme_is_subelement (scheme, static_cast<t8_eclass_t> (c))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool
 t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args, std::string &error)
 {
   if (!args.contains ("criterion") || !args["criterion"].is_object ()) {
@@ -384,9 +430,24 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
     error = "recursive refinement is limited to 10 levels beyond the current maximum level";
     return false;
   }
+  /* In the subelement scheme, adapting resolves the hanging nodes again unless asked not to. */
+  const bool resolvable = forest.scheme == t8gui_scheme_kind::subelement
+                          && t8gui_resolves_hanging_nodes (worker, forest.info.at ("tree_classes"));
+  const bool resolve = args.value ("resolve_hanging_nodes", resolvable);
+  if (resolve && !resolvable) {
+    error = forest.scheme == t8gui_scheme_kind::subelement
+              ? "the subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles"
+              : "hanging nodes can only be resolved in forests built with the subelement scheme";
+    return false;
+  }
+  if (resolve && normalized.value ("action", "") == "remove") {
+    error = "deleting elements can not be combined with resolving hanging nodes";
+    return false;
+  }
   args["criterion"] = normalized;
   args["recursive"] = recursive;
   args["max_level"] = max_level;
+  args["resolve_hanging_nodes"] = resolve;
   args["balance"] = args.value ("balance", false);
   args["partition"] = args.value ("partition", false);
   args["ghost"] = args.value ("ghost", true);
@@ -444,6 +505,15 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
     = data.action == -1
       || ((data.type == criterion_type::sphere || data.type == criterion_type::plane) && data.coarsen_elsewhere);
   t8_forest_t source = from_object.forest;
+  t8_forest_t discarded = nullptr;
+  if (from_object.has_subelements) {
+    /* Subelements are never refined: go back to the forest of whole elements first. */
+    discarded = t8gui_forest_discard_subelements (source);
+    if (data.type == criterion_type::selection) {
+      data.elements = map_to_discarded (source, discarded, data.elements);
+    }
+    source = discarded;
+  }
   t8_forest_t repartitioned = nullptr;
   if (may_coarsen && worker.size > 1) {
     repartitioned = partition_for_coarsening (source);
@@ -470,6 +540,15 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   t8_forest_set_user_data (forest, nullptr);
   if (repartitioned != nullptr) {
     t8_forest_unref (&repartitioned);
+  }
+  if (discarded != nullptr) {
+    t8_forest_unref (&discarded);
+  }
+  if (args.at ("resolve_hanging_nodes").get<bool> ()) {
+    const bool ready = args.at ("balance").get<bool> () && (worker.size == 1 || args.at ("ghost").get<bool> ());
+    t8_forest_t resolved = t8gui_forest_remove_hanging_nodes (forest, ready);
+    t8_forest_unref (&forest);
+    forest = resolved;
   }
   return forest;
 }

@@ -14,7 +14,7 @@
   { "id": 13, "cmd": "cmesh.msh", "args": { "path": "@DATA@/circlesquare_hybrid_hole.msh", "dim": 2 } },
   { "id": 14, "cmd": "object.mesh", "args": { "id": 9 } },
   { "id": 15, "cmd": "forest.uniform", "args": { "cmesh": 9, "level": 1, "scheme": "subelement" } },
-  { "id": 16, "cmd": "forest.adapt", "args": { "forest": 10, "criterion": { "type": "selection", "action": "refine", "elements": [3, 4, 100] } } },
+  { "id": 16, "cmd": "forest.adapt", "args": { "forest": 10, "criterion": { "type": "selection", "action": "refine", "elements": [3, 4, 100] }, "resolve_hanging_nodes": false } },
   { "id": 17, "cmd": "forest.remove_hanging_nodes", "args": { "forest": 11 } },
   { "id": 18, "cmd": "object.mesh", "args": { "id": 12 } },
   { "id": 19, "cmd": "forest.discard_subelements", "args": { "forest": 12 } },
@@ -25,5 +25,11 @@
   { "id": 24, "cmd": "cmesh.msh", "args": { "path": "@DATA@/does_not_exist.msh", "dim": 2 } },
   { "id": 25, "cmd": "object.delete", "args": { "id": 1 } },
   { "id": 26, "cmd": "object.list" },
-  { "id": 27, "cmd": "worker.memory" }
+  { "id": 27, "cmd": "worker.memory" },
+  { "id": 28, "cmd": "forest.adapt", "args": { "forest": 10, "criterion": { "type": "selection", "action": "refine", "elements": [3, 4, 100] } } },
+  { "id": 29, "cmd": "forest.adapt", "args": { "forest": 15, "criterion": { "type": "selection", "action": "refine", "elements": [0, 1, 500] } } },
+  { "id": 30, "cmd": "cmesh.example", "args": { "example": "hypercube", "params": { "eclass": "hex" } } },
+  { "id": 31, "cmd": "forest.uniform", "args": { "cmesh": 17, "level": 1, "scheme": "subelement" } },
+  { "id": 32, "cmd": "forest.remove_hanging_nodes", "args": { "forest": 18 } },
+  { "id": 33, "cmd": "forest.adapt", "args": { "forest": 18, "criterion": { "type": "all", "action": "refine" }, "resolve_hanging_nodes": true } }
 ]

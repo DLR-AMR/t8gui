@@ -314,16 +314,20 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     if (cmd == "forest.discard_subelements") {
       return forest->has_subelements ? true : fail ("the forest has no subelements");
     }
-    if (forest->has_subelements) {
-      return fail ("forests with subelements can only be viewed, exported or have their subelements discarded");
-    }
-    if (cmd == "forest.remove_hanging_nodes") {
-      return forest->scheme == t8gui_scheme_kind::subelement
-               ? true
-               : fail ("hanging nodes can only be resolved in forests built with the subelement scheme");
-    }
     if (cmd == "forest.adapt") {
       return t8gui_adapt_validate (worker, *forest, args, error) ? true : fail (error);
+    }
+    if (forest->has_subelements) {
+      return fail (
+        "forests with subelements can only be viewed, adapted, exported or have their subelements discarded");
+    }
+    if (cmd == "forest.remove_hanging_nodes") {
+      if (forest->scheme != t8gui_scheme_kind::subelement) {
+        return fail ("hanging nodes can only be resolved in forests built with the subelement scheme");
+      }
+      return t8gui_resolves_hanging_nodes (worker, forest->info.at ("tree_classes"))
+               ? true
+               : fail ("the subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles");
     }
     args["ghost"] = args.value ("ghost", true);
     return true;
@@ -456,8 +460,11 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     if (criterion.contains ("action")) {
       what = criterion.at ("action").get<std::string> () + " " + what;
     }
-    result = add_forest (worker, forest, from, from.scheme, args.at ("ghost").get<bool> (),
-                         args.at ("balance").get<bool> (), name_or (args, "Adapted (" + what + ")"), request);
+    /* Resolving hanging nodes balances the forest and builds the result without a ghost layer. */
+    const bool resolved = args.at ("resolve_hanging_nodes").get<bool> ();
+    result
+      = add_forest (worker, forest, from, from.scheme, !resolved && args.at ("ghost").get<bool> (),
+                    resolved || args.at ("balance").get<bool> (), name_or (args, "Adapted (" + what + ")"), request);
   }
   else if (cmd == "forest.partition") {
     const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
