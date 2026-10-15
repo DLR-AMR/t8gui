@@ -13,7 +13,7 @@ set (CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option (T8GUI_BUILD_WORKER "Build the t8code compute worker (needs t8code and MPI)" ON)
 option (T8GUI_BUILD_SERVER "Build the HTTP server" ON)
-option (T8GUI_BUILD_FRONTEND "Build the web frontend with npm (needs Node.js >= 22.12)" ON)
+option (T8GUI_BUILD_FRONTEND "Build the web frontend with npm (needs Node.js >= 18)" ON)
 option (T8GUI_BUILD_TESTS "Build the tests" ON)
 
 include (GNUInstallDirs)

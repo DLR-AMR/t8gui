@@ -5,9 +5,9 @@
 # next configure, e.g. after a newer Node.js has been installed.
 function (t8gui_frontend_error problem)
   unset (T8GUI_NPM CACHE)
-  message (FATAL_ERROR "t8gui: ${problem}. The web interface needs Node.js >= 22.12 with npm. Either\n"
+  message (FATAL_ERROR "t8gui: ${problem}. The web interface needs Node.js >= 18 with npm. Either\n"
                        "  - install it (see \"Node.js\" under Requirements in INSTALL.md) and configure again,\n"
-                       "  - pass the npm of a Node.js >= 22.12: -DT8GUI_NPM=<path to npm>, or\n"
+                       "  - pass the npm of a Node.js >= 18: -DT8GUI_NPM=<path to npm>, or\n"
                        "  - configure with -DT8GUI_BUILD_FRONTEND=OFF to build t8gui without its web interface.")
 endfunction ()
 
@@ -33,7 +33,7 @@ string (REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" t8gui_node_version "${t8gui_node_
 if (NOT t8gui_node_version)
   t8gui_frontend_error ("no node was found to run ${T8GUI_NPM}")
 endif ()
-if (t8gui_node_version VERSION_LESS 22.12)
+if (t8gui_node_version VERSION_LESS 18)
   t8gui_frontend_error ("${T8GUI_NPM} runs with Node.js ${t8gui_node_version}")
 endif ()
 set (frontend_dir ${CMAKE_CURRENT_SOURCE_DIR})

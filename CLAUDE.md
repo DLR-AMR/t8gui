@@ -114,7 +114,7 @@ No errors. No formatting issues. No compiler warnings. No svelte-check warnings.
 - Before starting a new module
 - Before declaring "done"
 
-Run from the repository root (Node.js ≥ 22.12 must be on the `PATH`):
+Run from the repository root (Node.js ≥ 18 must be on the `PATH`):
 
 ```bash
 cmake --build build

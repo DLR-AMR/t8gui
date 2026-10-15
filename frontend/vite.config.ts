@@ -10,6 +10,8 @@ export default defineConfig({
   plugins: [svelte()],
   build: {
     target: 'es2022',
+    // Vite 6 minifies CSS with esbuild by default, which drops vendor prefixes that Safari needs (-webkit-user-select).
+    cssMinify: 'lightningcss',
     chunkSizeWarningLimit: 1500,
   },
   worker: {

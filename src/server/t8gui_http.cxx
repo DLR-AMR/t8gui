@@ -145,7 +145,7 @@ code{background:rgba(128,128,128,.2);padding:.1rem .3rem;border-radius:4px;white
 <body><h1>t8gui was built without its web interface</h1>
 <p>The server is running, but the build skipped the web interface, or building it failed.</p>
 <p>To get the interface:</p>
-<ol><li>Install Node.js 22.12 or newer if you don't have it; see &ldquo;Node.js&rdquo; under Requirements in
+<ol><li>Install Node.js 18 or newer if you don't have it; see &ldquo;Node.js&rdquo; under Requirements in
 <code>INSTALL.md</code>.</li>
 <li>In the source directory, run <code>cmake --build build</code> again and look for errors from npm.</li>
 <li>If you use an installed t8gui, install it again with the prefix you used before, e.g.
