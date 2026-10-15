@@ -35,11 +35,9 @@
     <rect x="15" y="8" width="8" height="8" rx="0.5" />
     <path d="M19 8v8 M15 12h8" />
   {:else if name === 'balance'}
-    <!-- A large quad connected to two quads of the next level. -->
-    <rect x="1.5" y="7.5" width="9" height="9" rx="0.5" />
-    <rect x="17.5" y="2.5" width="5" height="5" rx="0.5" />
-    <rect x="17.5" y="16.5" width="5" height="5" rx="0.5" />
-    <path d="M10.5 12 17.5 5 M10.5 12l7 7" />
+    <!-- A large quad with two quads of the next level along its right face, as in a 2:1 balanced mesh. -->
+    <rect x="1.5" y="5" width="21" height="14" rx="0.5" />
+    <path d="M15.5 5v14 M15.5 12h7" />
   {:else}
     <!-- A row of elements split between process 0 and process 1. -->
     <rect x="1.5" y="14.5" width="21" height="6" rx="0.5" />
