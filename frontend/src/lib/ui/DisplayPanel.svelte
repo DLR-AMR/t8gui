@@ -111,6 +111,11 @@
     </label>
   {/if}
 
+  <label class="field">
+    <span>SFC curve</span>
+    <span><input type="checkbox" checked={display.sfcCurve} onchange={(e) => update((d) => (d.sfcCurve = (e.target as HTMLInputElement).checked))} /> in element order</span>
+  </label>
+
   <h4>Clip <span class="muted">(whole elements)</span></h4>
   <label class="field">
     <span>Enabled</span>

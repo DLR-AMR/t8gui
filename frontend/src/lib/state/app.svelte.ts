@@ -259,6 +259,46 @@ class AppState {
     }
   }
 
+  // ---- State files -------------------------------------------------------------------------------
+
+  /** Download the pipeline (journal) and the display settings as a JSON file. */
+  async saveState() {
+    try {
+      const state = await api.state();
+      const file = {
+        ...state,
+        displays: $state.snapshot(this.displays),
+        visibility: $state.snapshot(this.visibility),
+        np: this.session?.np ?? 1,
+      };
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+      link.download = `t8gui-state-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (error) {
+      this.notify('error', String(error instanceof Error ? error.message : error));
+    }
+  }
+
+  /** Restart the worker and replay a saved pipeline. Object ids are reproduced, so display settings apply. */
+  async loadState(file: File) {
+    try {
+      const state = JSON.parse(await file.text());
+      for (const id of Object.keys(this.meshes)) this.viewer?.removeMesh(Number(id));
+      this.meshes = {};
+      this.status = await api.setState(state);
+      this.displays = state.displays ?? {};
+      this.visibility = state.visibility ?? {};
+      this.clearSelection();
+      this.onObjects(this.objects);
+      this.notify('success', `Restored ${state.journal?.length ?? 0} pipeline steps`);
+    } catch (error) {
+      this.notify('error', `Could not load the state: ${error instanceof Error ? error.message : error}`);
+      await this.refreshStatus();
+    }
+  }
+
   // ---- Objects and meshes ------------------------------------------------------------------------
 
   setActive(id: number | null) {

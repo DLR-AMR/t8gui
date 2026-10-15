@@ -2,6 +2,7 @@
   import {
     Box,
     Camera,
+    Download,
     FolderOpen,
     GitFork,
     Info,
@@ -14,6 +15,7 @@
     PanelRight,
     Rotate3d,
     Shapes,
+    Save,
     Split,
     SquareDashedMousePointer,
     SquareTerminal,
@@ -95,6 +97,13 @@
     <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} title="Create a cmesh from t8code's examples">
       <Shapes size={16} /> Examples
     </button>
+    <button class="icon-btn" disabled={!app.running || app.objects.length === 0} onclick={() => app.saveState()} title="Save the pipeline and display settings">
+      <Save size={16} />
+    </button>
+    <label class="icon-btn" class:disabled={!app.running} title="Load a saved pipeline (replays it)">
+      <Download size={16} />
+      <input type="file" accept=".json,application/json" hidden disabled={!app.running} onchange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) app.loadState(f); (e.target as HTMLInputElement).value = ''; }} />
+    </label>
   </div>
 
   <div class="group" aria-label="Filters">
@@ -209,5 +218,9 @@
   }
   .spacer {
     flex: 1;
+  }
+  label.icon-btn.disabled {
+    opacity: 0.4;
+    pointer-events: none;
   }
 </style>

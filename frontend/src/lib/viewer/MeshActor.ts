@@ -41,6 +41,7 @@ export class MeshActor {
   wireframe: THREE.LineSegments | null = null;
   lines: THREE.LineSegments | null = null;
   points: THREE.Points | null = null;
+  curve: THREE.Line | null = null;
   legend: Legend = { title: '', kind: 'none' };
   selected = new Set<number>();
   /** Per-cell visibility from clip/threshold/hidden cells; undefined: all visible. */
@@ -154,6 +155,38 @@ export class MeshActor {
     this.applyRepresentation();
   }
 
+  /** The space-filling curve: centroids of the visible cells in global element order, colored along the curve. */
+  updateCurve(colormap: Uint8Array) {
+    if (this.curve) {
+      this.group.remove(this.curve);
+      this.curve.geometry.dispose();
+      (this.curve.material as THREE.Material).dispose();
+      this.curve = null;
+    }
+    if (!this.display.sfcCurve) return;
+    const n = this.mesh.numCells;
+    const cells: number[] = [];
+    for (let c = 0; c < n; c++) if (!this.mask || this.mask[c]) cells.push(c);
+    if (cells.length < 2) return;
+    const positions = new Float32Array(3 * cells.length);
+    const colors = new Float32Array(3 * cells.length);
+    cells.forEach((cell, i) => {
+      positions.set(this.topology.centroids.subarray(3 * cell, 3 * cell + 3), 3 * i);
+      const k = Math.round((255 * cell) / Math.max(1, n - 1));
+      colors[3 * i] = colormap[3 * k] / 255;
+      colors[3 * i + 1] = colormap[3 * k + 1] / 255;
+      colors[3 * i + 2] = colormap[3 * k + 2] / 255;
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Drawn on top: inside volumes the curve would otherwise be hidden by the surface.
+    const material = new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.95 });
+    this.curve = new THREE.Line(geometry, material);
+    this.curve.renderOrder = 10;
+    this.group.add(this.curve);
+  }
+
   /** Visibility of the parts and the uniforms that follow from the display settings. */
   applyRepresentation() {
     const d = this.display;
@@ -207,6 +240,7 @@ export class MeshActor {
 
   /** Swap in the pick materials (for the id pass) or back. */
   usePickMaterials(pick: boolean, base: number) {
+    if (this.curve) this.curve.visible = !pick;
     for (const object of [this.surface, this.wireframe, this.lines, this.points]) {
       if (!object) continue;
       const pickMat = object.userData.pick as THREE.RawShaderMaterial;

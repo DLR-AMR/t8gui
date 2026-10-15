@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+
+test('session, pipeline, selection and display', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+
+  await page.goto('/?token=e2e');
+
+  // The session dialog asks for the number of processes.
+  const dialog = page.getByRole('dialog', { name: 't8code session' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '2', exact: true }).click();
+  await dialog.getByRole('button', { name: /Start on 2/ }).click();
+  await expect(page.locator('footer.status')).toContainText('2 ranks');
+
+  // WebGL 2 must work for everything else.
+  expect(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))).toBe(true);
+
+  // Example cmesh and a forest from it.
+  await page.getByRole('button', { name: /Examples/ }).click();
+  await page.getByRole('button', { name: 'Hybrid square', exact: true }).click();
+  await page.getByRole('button', { name: 'Create cmesh' }).click();
+  await expect(page.getByRole('treeitem', { name: /Hybrid square/ })).toBeVisible();
+  await page.getByTitle('New forest from the cmesh').click();
+  await page.locator('.modal input[type=number]').first().fill('3');
+  await page.getByRole('button', { name: 'Create forest' }).click();
+  await expect(page.getByRole('treeitem', { name: /Level 3/ })).toContainText('384');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('footer.status')).toContainText('384 elements');
+  await expect(page.locator('.spin')).toHaveCount(0);
+
+  // Select the element in the middle and refine it.
+  await page.keyboard.press('s');
+  await expect(page.locator('footer.status')).toContainText('Mode: Select');
+  const viewport = (await page.locator('.viewport-area').boundingBox())!;
+  await page.mouse.click(viewport.x + viewport.width * 0.47, viewport.y + viewport.height * 0.47);
+  await expect(page.locator('.selection .summary')).toContainText('1 element');
+  await expect(page.locator('.details')).toContainText('Face neighbors');
+  await page.locator('.selection .actions').getByRole('button', { name: 'Refine' }).click();
+  await expect(page.getByRole('treeitem', { name: /Adapted/ })).toContainText('387');
+  await expect(page.locator('footer.status')).toContainText('387 elements');
+  await expect(page.locator('.spin')).toHaveCount(0);
+
+  // Box selection.
+  await page.mouse.move(viewport.x + viewport.width * 0.4, viewport.y + viewport.height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(viewport.x + viewport.width * 0.6, viewport.y + viewport.height * 0.6, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.selection .summary')).toContainText('elements');
+
+  // Display settings: clip, space-filling curve, rank coloring, dark theme.
+  await page.locator('label.field', { hasText: 'SFC curve' }).locator('input').check();
+  await page.locator('label.field', { hasText: 'Enabled' }).first().locator('input').check();
+  await page.getByLabel('Display of the active object').locator('select').nth(1).selectOption('mpi_rank');
+  await expect(page.locator('.legend')).toContainText('Rank 1');
+  await page.getByTitle(/Theme:/).click();
+  await page.getByTitle(/Theme:/).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  // Saving the state downloads the pipeline.
+  const download = page.waitForEvent('download');
+  await page.getByTitle('Save the pipeline and display settings').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/t8gui-state/);
+
+  await page.screenshot({ path: 'test-results/smoke.png' });
+  expect(errors).toEqual([]);
+});

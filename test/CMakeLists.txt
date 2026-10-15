@@ -32,3 +32,15 @@ if (T8GUI_BUILD_WORKER AND T8GUI_BUILD_SERVER)
             --server $<TARGET_FILE:t8gui> --worker $<TARGET_FILE:t8gui-worker> --data ${CMAKE_CURRENT_SOURCE_DIR}/data)
   set_tests_properties (server_api PROPERTIES PROCESSORS 3 TIMEOUT 600)
 endif ()
+
+# Browser test of the whole application (needs npm and `npx playwright install chromium`; skipped otherwise).
+find_program (T8GUI_NPX npx)
+if (T8GUI_BUILD_FRONTEND AND T8GUI_BUILD_SERVER AND T8GUI_NPX AND TARGET t8gui_frontend)
+  get_filename_component (t8gui_node_dir "${T8GUI_NPX}" DIRECTORY)
+  add_test (NAME ui_e2e
+    COMMAND ${CMAKE_COMMAND} -E env "PATH=${t8gui_node_dir}:$ENV{PATH}" T8GUI_SERVER=$<TARGET_FILE:t8gui>
+            ${T8GUI_NPX} playwright test
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/frontend)
+  set_tests_properties (ui_e2e PROPERTIES PROCESSORS 2 TIMEOUT 600
+    SKIP_REGULAR_EXPRESSION "Executable doesn't exist;playwright install")
+endif ()

@@ -6,6 +6,7 @@ import { decodePayload, type MeshPayload } from '../api/payload';
 import { CameraController } from './cameraController';
 import type { DisplaySettings } from './display';
 import { MeshActor, type ThemeColors } from './MeshActor';
+import { colormapLut } from './colormaps';
 import { MeshWorkerClient } from './meshWorkerClient';
 
 export type InteractionMode = 'rotate' | 'pan' | 'zoom' | 'select';
@@ -136,6 +137,7 @@ export class Viewer {
     actor.group.visible = visible;
     await actor.rebuild(true);
     actor.recolor(this.theme);
+    actor.updateCurve(colormapLut('magma'));
     if (previous) this.removeMesh(objectId, false);
     this.actors.set(objectId, actor);
     this.scene.add(actor.group);
@@ -172,6 +174,7 @@ export class Viewer {
     actor.display = structuredClone(display);
     const rebuilt = await actor.rebuild();
     actor.applyRepresentation();
+    if (rebuilt || previous.sfcCurve !== display.sfcCurve) actor.updateCurve(colormapLut('magma'));
     if (rebuilt || JSON.stringify(previous.coloring) !== JSON.stringify(display.coloring)) {
       actor.recolor(this.theme);
       this.callbacks.legend?.(objectId);

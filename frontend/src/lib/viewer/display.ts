@@ -16,6 +16,8 @@ export interface DisplaySettings {
   threshold: { enabled: boolean; field: string; min: number; max: number };
   /** Cells hidden by the user (hide/isolate selection). */
   hidden: number[];
+  /** Draw the space-filling curve through the element centroids. */
+  sfcCurve: boolean;
 }
 
 /** Defaults for an object: forests with several levels are colored by level, everything else by tree. */
@@ -30,5 +32,6 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     clip: { enabled: false, axis: 0, position: 0.5, invert: false },
     threshold: { enabled: false, field: 'level', min: 0, max: 0 },
     hidden: [],
+    sfcCurve: false,
   };
 }

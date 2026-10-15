@@ -66,7 +66,7 @@ browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Uni
 ```sh
 cmake -S . -B build -G Ninja
 cmake --build build
-ctest --test-dir build              # protocol, worker on 1/2/4 ranks, server API end to end
+ctest --test-dir build              # protocol, worker on 1/2/4 ranks, server API, browser end to end
 ```
 
 **CMake options:**
@@ -104,12 +104,25 @@ ctest --test-dir build              # protocol, worker on 1/2/4 ranks, server AP
 - Requests with foreign `Host` or `Origin` headers are rejected.
 - `.geo` files are gmsh scripts and are only run after you confirm that you trust them.
 
+## Docker
+
+```sh
+docker build -f docker/Dockerfile -t t8gui .
+docker run --rm -p 8080:8080 --shm-size=1g -v "$PWD/meshes:/data" t8gui --max-np 8
+```
+
+**Using the image:**
+- Open the printed link, replacing the container name in it with `localhost`.
+- Meshes in the mounted `/data` directory appear in the file browser.
+- Arguments after the image name are passed on to `t8gui`.
+
 ## Development
 
 ```sh
 ./build/src/server/t8gui --token dev --port 8080      # terminal 1
 cd frontend && T8GUI_TOKEN=dev npm run dev            # terminal 2, then open http://localhost:5173
 npm run check && npm test                             # type check and unit tests
+npx playwright install chromium && npm run e2e        # browser test against the real server (also run by ctest)
 ```
 
 C++ code follows t8code's style; format it with t8code's `.clang-format` (clang-format 17).
