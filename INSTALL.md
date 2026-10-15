@@ -28,7 +28,15 @@ t8gui runs on **Linux with glibc 2.34 or newer**, for example Ubuntu 22.04, Debi
 | VTK | optional | reading `.vtu`, `.vtp`, `.pvtu` and `.pvtp` files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
 | OpenCASCADE | optional | curved geometry from CAD files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
 
-Tested with Ubuntu 24.04 (also under WSL2) with GCC 13.3, Open MPI 4.1, MPICH 5.0, CMake 3.28 and gmsh 4.12, and in the CI with Debian 13, GCC 14.2, MPICH 4.2, CMake 3.31 and gmsh 4.13; Node.js 24 in both. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+Tested with only the distributions' own packages, except Node.js on Ubuntu 22.04:
+
+| System | Compiler | CMake | MPI | Node.js | gmsh |
+|---|---|---|---|---|---|
+| Ubuntu 24.04 (also WSL2), CI | GCC 13.3 | 3.28 | Open MPI 4.1 | 18 | 4.12 |
+| Debian 13, CI | GCC 14.2 | 3.31 | MPICH 4.2 | 20 | 4.13 |
+| Ubuntu 22.04 | GCC 11.4 | 3.22 | MPICH 4.0, Open MPI 4.1 | 22 from nodejs.org | 4.8 |
+
+On Ubuntu 22.04, its VTK 9.1 package cannot read t8code's VTK test files; everything else, including OpenCASCADE 7.5, works. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 
 **gmsh** is optional:
 - **What t8code reads itself:** ASCII `.msh` files in format 4.1 with first-order elements.
