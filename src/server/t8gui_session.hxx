@@ -30,6 +30,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -44,6 +45,11 @@ struct t8gui_session_config
   long long max_elements = 50000000;
   std::string log_level = "production";
   int connect_timeout_s = 120;
+  /** Called when the worker dies unexpectedly, or is killed while it runs a command (it may have hung), before the
+   * new state is published. Gets the circumstances: {message, command (the request that was running, null if the
+   * worker was idle), command_started, killed_by_user, np, launch (command line), started_at, hello (the worker's
+   * hello reply), journal}. Returns the path of the crash report it wrote, empty if none. */
+  std::function<std::string (const nlohmann::json &crash)> on_crash;
 };
 
 /** Outcome of one worker command. */
@@ -108,8 +114,14 @@ class t8gui_session {
   t8gui_command_result
   execute_locked (nlohmann::json request, bool journal);
 
+  /** The connection broke while \a request was running. \return the error message for the command. */
+  std::string
+  worker_lost (const nlohmann::json &request);
+
+  /** Log the loss of the worker, have a crash report written (unless the user killed an idle worker) and publish
+   * the new state. \a command is the request that was running, null if the worker was idle. */
   void
-  worker_lost (const std::string &during);
+  report_loss (const std::string &text, const nlohmann::json &command, bool by_user);
 
   void
   drain (int fd, const std::string &source);
@@ -119,6 +131,10 @@ class t8gui_session {
 
   bool
   wait_for_exit (int timeout_ms);
+
+  /** Wait until the worker's output pipes are at their end, so its last words are in the log. */
+  bool
+  wait_for_output (int timeout_ms);
 
   void
   signal_workers (int signal_number);
@@ -150,5 +166,9 @@ class t8gui_session {
   double busy_since = 0;
   long long next_request_id = 1;
   double started_at = 0;
+  std::string launch_command; /**< Command line the worker was started with. */
+  int open_streams = 0;       /**< Output pipes of the worker that are not at their end yet. */
+  bool loss_handled = false;  /**< The end of the current worker has been reported (by the command or the monitor). */
+  std::string crash_report;   /**< Directory of the crash report about the last worker, empty if none. */
   std::vector<std::thread> threads;
 };

@@ -27,6 +27,8 @@ export interface SessionStatus {
   busy_since: number;
   journal_length: number;
   started_at: number;
+  /** Directory of the crash report about the last worker (report.md, replay.json and input files). */
+  crash_report?: string;
   t8code_version?: string;
   t8code_debug?: boolean;
   capabilities?: { vtk: boolean; occ: boolean; subelements: boolean };

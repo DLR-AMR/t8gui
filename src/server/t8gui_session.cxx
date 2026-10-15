@@ -123,6 +123,9 @@ t8gui_session::status () const
                        { "busy_since", busy_since },
                        { "journal_length", journal_entries.size () },
                        { "started_at", started_at } };
+  if (!crash_report.empty ()) {
+    s["crash_report"] = crash_report;
+  }
   if (current == state::running && hello_reply.is_object ()) {
     s["t8code_version"] = hello_reply.value ("t8code_version", "");
     s["t8code_debug"] = hello_reply.value ("t8code_debug", false);
@@ -187,6 +190,11 @@ t8gui_session::drain (int fd, const std::string &source)
     events.log (source, pending);
   }
   close (fd);
+  {
+    std::lock_guard<std::mutex> lock (state_mutex);
+    --open_streams;
+  }
+  exited_changed.notify_all ();
 }
 
 void
@@ -201,7 +209,9 @@ t8gui_session::monitor (pid_t pid)
     std::lock_guard<std::mutex> lock (state_mutex);
     exited = true;
     exit_status = status;
-    idle_death = current == state::running && !stopping && busy_command.empty ();
+    /* A death during a command is reported by the command (worker_lost), which knows what was running. */
+    idle_death = current == state::running && !stopping && busy_command.empty () && !loss_handled;
+    loss_handled = loss_handled || idle_death;
     by_user = killed_by_user;
     if (idle_death && socket_fd >= 0) {
       /* Wake up any reader; the descriptor itself is only closed under the command mutex. */
@@ -210,10 +220,8 @@ t8gui_session::monitor (pid_t pid)
   }
   exited_changed.notify_all ();
   if (idle_death) {
-    const std::string text
-      = by_user ? "The t8code worker was killed." : "The t8code worker " + describe_exit (status) + ".";
-    events.log ("server", text);
-    set_state (by_user ? state::stopped : state::crashed, text);
+    report_loss (by_user ? "The t8code worker was killed." : "The t8code worker " + describe_exit (status) + ".",
+                 nullptr, by_user);
   }
 }
 
@@ -223,6 +231,13 @@ t8gui_session::wait_for_exit (int timeout_ms)
   std::unique_lock<std::mutex> lock (state_mutex);
   return exited_changed.wait_for (lock, std::chrono::milliseconds (timeout_ms),
                                   [this] { return exited || child.pid <= 0; });
+}
+
+bool
+t8gui_session::wait_for_output (int timeout_ms)
+{
+  std::unique_lock<std::mutex> lock (state_mutex);
+  return exited_changed.wait_for (lock, std::chrono::milliseconds (timeout_ms), [this] { return open_streams == 0; });
 }
 
 void
@@ -330,6 +345,10 @@ t8gui_session::start (int new_np, std::string &error)
     stopping = false;
     np = new_np;
     hello_reply = nlohmann::json ();
+    launch_command = command_line;
+    open_streams = 2;
+    loss_handled = false;
+    crash_report.clear ();
   }
   threads.emplace_back (&t8gui_session::drain, this, new_child.stdout_fd, std::string ("worker"));
   threads.emplace_back (&t8gui_session::drain, this, new_child.stderr_fd, std::string ("worker-stderr"));
@@ -473,15 +492,16 @@ t8gui_session::execute_locked (nlohmann::json request, bool journal)
   events.publish ("busy", { { "busy", true }, { "cmd", cmd } });
   std::string text;
   const bool ok = t8gui_write_frame (fd, request.dump (), nullptr, 0) && t8gui_read_frame (fd, text, result.payload);
+  if (!ok) {
+    /* Still busy: the monitor must not take this for a death while idle. */
+    result.error = worker_lost (request);
+  }
   {
     std::lock_guard<std::mutex> lock (state_mutex);
     busy_command.clear ();
   }
   events.publish ("busy", { { "busy", false }, { "cmd", cmd } });
   if (!ok) {
-    worker_lost (cmd);
-    std::lock_guard<std::mutex> lock (state_mutex);
-    result.error = message;
     return result;
   }
   result.reply = nlohmann::json::parse (text, nullptr, false);
@@ -500,8 +520,8 @@ t8gui_session::execute_locked (nlohmann::json request, bool journal)
   return result;
 }
 
-void
-t8gui_session::worker_lost (const std::string &during)
+std::string
+t8gui_session::worker_lost (const nlohmann::json &request)
 {
   {
     std::lock_guard<std::mutex> lock (state_mutex);
@@ -515,14 +535,50 @@ t8gui_session::worker_lost (const std::string &during)
   bool by_user;
   {
     std::lock_guard<std::mutex> lock (state_mutex);
+    if (loss_handled) {
+      return "the t8code worker stopped before it received the command";
+    }
+    loss_handled = true;
     by_user = killed_by_user;
     what = exited ? describe_exit (exit_status) : "closed the connection";
   }
+  const std::string during = request.value ("cmd", "");
   const std::string text = by_user ? "The t8code worker was killed while running '" + during + "'."
                                    : "The t8code worker " + what + " while running '" + during
                                        + "'. The command was not recorded; restart the worker to replay the "
                                          "pipeline.";
+  report_loss (text, request, by_user);
+  return text;
+}
+
+void
+t8gui_session::report_loss (const std::string &text, const nlohmann::json &command, bool by_user)
+{
   events.log ("server", text);
+  std::string report;
+  if (config.on_crash && !(by_user && command.is_null ())) {
+    /* The last output (an abort message, a backtrace) may still be in the pipes. */
+    wait_for_output (3000);
+    nlohmann::json crash;
+    {
+      std::lock_guard<std::mutex> lock (state_mutex);
+      crash = { { "message", text },
+                { "command", command },
+                { "command_started", command.is_null () ? nlohmann::json () : nlohmann::json (busy_since) },
+                { "killed_by_user", by_user },
+                { "np", np },
+                { "launch", launch_command },
+                { "started_at", started_at },
+                { "hello", hello_reply },
+                { "journal", journal_entries } };
+    }
+    report = config.on_crash (crash);
+  }
+  {
+    std::lock_guard<std::mutex> lock (state_mutex);
+    crash_report = report;
+    busy_command.clear ();
+  }
   set_state (by_user ? state::stopped : state::crashed, text);
 }
 

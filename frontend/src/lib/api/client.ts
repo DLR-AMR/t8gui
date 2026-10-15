@@ -81,6 +81,8 @@ export const api = {
     return request<{ path: string; sniff: Sniff }>('POST', '/api/fs/upload', form);
   },
   downloadUrl: (path: string) => `/api/fs/download?path=${encodeURIComponent(path)}`,
+  /** report.md of the crash report about the last worker. */
+  crashReportUrl: '/api/crash-report',
 
   state: () => request<{ format: string; version: number; journal: unknown[] }>('GET', '/api/state'),
   setState: (state: unknown) => request<Status>('PUT', '/api/state', state),

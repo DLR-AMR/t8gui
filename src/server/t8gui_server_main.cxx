@@ -23,6 +23,7 @@
 
 #include "t8gui_app.hxx"
 #include "t8gui_process.hxx"
+#include "t8gui_report.hxx"
 
 #include <httplib.h>
 
@@ -67,6 +68,8 @@ usage ()
     "  --max-upload-mb <n>    largest upload in MiB (default 2048)\n"
     "  --gmsh <path>|none     gmsh executable used to convert and mesh files (default: gmsh in PATH)\n"
     "  --log-level <level>    t8code log level: debug, verbose, info, production, essential, error\n"
+    "  --report-dir <dir>     where crash reports are written (default: $XDG_STATE_HOME/t8gui/crash-reports or\n"
+    "                         ~/.local/state/t8gui/crash-reports)\n"
     "  --open                 open the interface in a web browser\n"
     "  --help                 show this help\n");
 }
@@ -228,6 +231,9 @@ main (int argc, char **argv)
     else if (arg == "--log-level") {
       config.log_level = value ();
     }
+    else if (arg == "--report-dir") {
+      config.report_dir = value ();
+    }
     else if (arg == "--open") {
       config.open_browser = true;
     }
@@ -287,6 +293,15 @@ main (int argc, char **argv)
   if (config.data_dirs.empty ()) {
     config.data_dirs.push_back (fs::current_path ().string ());
   }
+  if (config.report_dir.empty ()) {
+    /* Crash reports must outlive the server, so they do not go into its temporary session directory. */
+    const char *state_home = std::getenv ("XDG_STATE_HOME");
+    const char *home = std::getenv ("HOME");
+    const fs::path state = state_home != nullptr && *state_home ? fs::path (state_home)
+                           : home != nullptr && *home           ? fs::path (home) / ".local" / "state"
+                                                                : fs::current_path ();
+    config.report_dir = (state / "t8gui" / "crash-reports").string ();
+  }
   if (!no_token && config.token.empty ()) {
     config.token = t8gui_random_hex (16);
   }
@@ -327,6 +342,7 @@ main (int argc, char **argv)
   session_config.runtime_dir = session_dir;
   session_config.max_elements = config.max_elements;
   session_config.log_level = config.log_level;
+  session_config.on_crash = [&app] (const nlohmann::json &crash) { return t8gui_write_crash_report (app, crash); };
   app.session = std::make_unique<t8gui_session> (session_config, app.events);
 
   httplib::Server server;
@@ -366,6 +382,7 @@ main (int argc, char **argv)
     std::printf ("%s ", dir.c_str ());
   }
   std::printf ("\n  gmsh:     %s\n", config.gmsh.empty () ? "not available" : app.files->gmsh_version ().c_str ());
+  std::printf ("  reports:  %s\n", config.report_dir.c_str ());
   if (config.static_dir.empty ()) {
     std::printf ("  web UI:   not built (see INSTALL.md)\n");
   }

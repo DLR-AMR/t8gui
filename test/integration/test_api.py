@@ -8,11 +8,14 @@ Usage: test_api.py --server <t8gui> --worker <t8gui-worker> --data <dir>
 import argparse
 import json
 import os
+import shutil
 import signal
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -72,6 +75,14 @@ def wait_for(predicate, timeout, message):
     raise AssertionError("timed out: " + message)
 
 
+def read_report(session):
+    """report.md and replay.json of the crash report the session points to."""
+    with open(os.path.join(session["crash_report"], "report.md"), encoding="utf-8") as f:
+        report = f.read()
+    with open(os.path.join(session["crash_report"], "replay.json"), encoding="utf-8") as f:
+        return report, json.load(f)
+
+
 def decode_payload(data):
     magic, version, header_size = struct.unpack("<4sII", data[:12])
     header = json.loads(data[16:16 + header_size])
@@ -116,9 +127,10 @@ def main():
     args = parser.parse_args()
 
     port = free_port()
+    reports = tempfile.mkdtemp(prefix="t8gui-test-reports-")
     server = subprocess.Popen(
         [args.server, "--port", str(port), "--strict-port", "--token", TOKEN, "--worker", args.worker,
-         "--data-dir", os.path.abspath(args.data), "--max-np", "4"],
+         "--data-dir", os.path.abspath(args.data), "--max-np", "4", "--report-dir", reports],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     client = Client(f"http://127.0.0.1:{port}")
     rank_pids = []
@@ -168,20 +180,54 @@ def main():
         after = [o["info"]["num_elements"] for o in reply["result"]["objects"]]
         check(after == counts, "replay reproduces the pipeline on another number of processes")
 
-        # Kill one rank: the job dies, the server notices and can restart and replay.
+        # A rank crashes while the worker is idle: the job dies, the server notices, writes a crash report (libsc
+        # prints a backtrace for SIGSEGV) and can restart and replay.
+        pipeline = ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh"]
         pids = reply["result"]["session"]["pids"]
-        os.kill(pids[-1], signal.SIGKILL)
+        os.kill(pids[-1], signal.SIGSEGV)
         wait_for(lambda: client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "crashed", 30,
                  "crash detected")
-        print("ok: crash detected:", client.json("GET", "/api/status")[1]["result"]["session"]["message"])
+        session = client.json("GET", "/api/status")[1]["result"]["session"]
+        print("ok: crash detected:", session["message"])
+        report, replay = read_report(session)
+        check("None: the worker died while it was idle." in report and '"Unit hypercube"' in report
+              and "circlesquare_hybrid_hole.msh" in report and [step["cmd"] for step in replay] == pipeline,
+              "the crash report has the pipeline, and replay.json its steps")
+        check("Caught signal SEGV" in report and (shutil.which("addr2line") is None or "sc_signal_handler" in report),
+              "the crash report has the log with the backtrace")
+        status, data = client.request("GET", "/api/crash-report")
+        check(status == 200 and data.decode() == report, "the crash report can be downloaded")
         _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
         check(reply["ok"] and [o["info"]["num_elements"] for o in reply["result"]["objects"]] == counts,
               "restart after a crash replays the pipeline")
         rank_pids = reply["result"]["session"]["pids"]
 
         _, state = client.json("GET", "/api/state")
-        check([e["cmd"] for e in state["result"]["journal"]] == ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh"],
-              "journal holds the four pipeline steps")
+        check([e["cmd"] for e in state["result"]["journal"]] == pipeline, "journal holds the four pipeline steps")
+
+        # A rank dies while a command runs; it is stopped first, so that the command cannot finish. The crash report
+        # names the command, and replay.json ends with it.
+        os.kill(rank_pids[1], signal.SIGSTOP)
+        replies = []
+        sender = threading.Thread(target=lambda: replies.append(client.json(
+            "POST", "/api/command", {"cmd": "forest.uniform", "args": {"cmesh": cmesh["id"], "level": 5}})[1]))
+        sender.start()
+        wait_for(lambda: client.json("GET", "/api/status")[1]["result"]["session"]["busy"], 30, "command running")
+        os.kill(rank_pids[1], signal.SIGKILL)
+        sender.join(60)
+        session = client.json("GET", "/api/status")[1]["result"]["session"]
+        check(replies and not replies[0]["ok"] and "while running 'forest.uniform'" in replies[0]["error"]
+              and session["state"] == "crashed", "a crash during a command fails the command")
+        report, replay = read_report(session)
+        check([step["cmd"] for step in replay[:-1]] == pipeline
+              and replay[-1] == {"id": 5, "cmd": "forest.uniform", "args": {"cmesh": cmesh["id"], "level": 5}}
+              and json.dumps({"args": replay[-1]["args"], "cmd": "forest.uniform"}, separators=(",", ":"),
+                             sort_keys=True) in report,
+              "the crash report names the command, and replay.json ends with it")
+        check("## Backtrace" not in report, "the report has no backtrace of the previous worker")
+        _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
+        check(reply["ok"] and "crash_report" not in reply["result"]["session"], "a new worker has no crash report")
+        rank_pids = reply["result"]["session"]["pids"]
 
         # Subelement scheme: adapting keeps a quad mesh conforming, also when it has subelements already. t8code can
         # not resolve hanging nodes of hexahedra; that must be refused instead of aborting the worker.
@@ -229,6 +275,7 @@ def main():
             output, _ = server.communicate()
             print(output)
             raise AssertionError("server did not shut down")
+    shutil.rmtree(reports, ignore_errors=True)
     check(server.returncode == 0, "server shuts down cleanly")
     alive = [pid for pid in rank_pids if os.path.exists(f"/proc/{pid}")]
     check(not alive, "no worker processes are left behind")

@@ -53,6 +53,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Pick the number of processes at start; you can restart with a different number at any time.
   - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition.
   - A crashed worker (e.g. a t8code abort) does not take the GUI down.
+  - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)).
 - **Interface:**
   - Light and dark themes, following the system or set explicitly.
   - A console with the t8code output of all ranks.
@@ -93,11 +94,28 @@ cmake --install build --prefix ~/.local     # optional
 - `--mpi-launcher "srun -n {np}"` uses another launcher.
 - `--max-elements N` caps uniform refinements.
 - `--host 0.0.0.0` listens on all interfaces. The token is always required.
+- `--report-dir DIR` changes where crash reports are written.
 
 **Security:**
 - Every API request needs the token. It is stored in a cookie when you open the link.
 - Requests with foreign `Host` or `Origin` headers are rejected.
 - `.geo` files are gmsh scripts and are only run after you confirm that you trust them.
+
+## Crash reports
+
+When the t8code worker crashes, or you kill it while a command runs, the server writes a directory `t8gui-crash-<date>-<time>` into `~/.local/state/t8gui/crash-reports` (or `$XDG_STATE_HOME/t8gui/crash-reports`, or `--report-dir`). The session dialog shows the path and offers `report.md` for download; the server also prints the path in its terminal.
+
+- **`report.md`:**
+  - what happened
+  - the t8gui commit, t8code, MPI and the machine
+  - the command that was running
+  - the pipeline
+  - the backtrace with function names
+  - the complete console log of the server and all ranks
+- **`replay.json`:** the pipeline steps and the command that crashed. `t8gui-worker --script replay.json` runs them without the GUI; `report.md` has the exact command.
+- **`files/`:** copies of uploaded and converted input files, which are deleted when the server stops.
+
+To report a bug, open an issue and attach `report.md`, or the zipped directory if it has `files/`.
 
 ## Development
 

@@ -431,7 +431,8 @@ main (int argc, char **argv)
     }
   }
 
-  sc_init (sc_MPI_COMM_WORLD, 0, 1, nullptr, SC_LP_ESSENTIAL);
+  /* Catch SIGSEGV (and SIGINT): libsc then prints a backtrace before it aborts, which ends up in crash reports. */
+  sc_init (sc_MPI_COMM_WORLD, 1, 1, nullptr, SC_LP_ESSENTIAL);
   p4est_init (nullptr, SC_LP_ESSENTIAL);
   t8_init (log_priority (log_level));
 

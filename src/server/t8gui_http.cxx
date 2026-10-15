@@ -409,6 +409,20 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
     send_result (res, app.events.recent_logs (2000));
   });
 
+  /* The report about the last worker crash (report.md; its directory also has replay.json and input files). */
+  server.Get ("/api/crash-report", [&app] (const httplib::Request &, httplib::Response &res) {
+    const std::string directory = app.session->status ().value ("crash_report", std::string ());
+    const fs::path report = fs::path (directory) / "report.md";
+    std::error_code ec;
+    if (directory.empty () || !fs::is_regular_file (report, ec)) {
+      send_error (res, "there is no crash report", 404);
+      return;
+    }
+    res.set_header ("Content-Disposition",
+                    "attachment; filename=\"" + fs::path (directory).filename ().string () + ".md\"");
+    res.set_file_content (report.string (), "text/markdown; charset=utf-8");
+  });
+
   server.Get ("/api/events", [&app] (const httplib::Request &, httplib::Response &res) {
     const int subscriber = app.events.subscribe ();
     res.set_header ("Cache-Control", "no-cache");
