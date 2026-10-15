@@ -55,29 +55,21 @@ browser (Svelte + three.js) ──HTTP/SSE──▶ t8gui (C++ server) ──Uni
 
 ## Building
 
-**Requirements:**
-- CMake ≥ 3.19
-- a C++20 compiler
-- MPI
-- Node.js ≥ 22.12 for the web interface
-- Network access during the first configure, to download t8code v4.0.0-26.10, libsc, p4est, cpp-httplib and nlohmann/json
-- Optional: gmsh, for converting and meshing files
+You need Linux, CMake ≥ 3.19, a C++20 compiler, MPI, Git and Node.js ≥ 22.12. The first configure downloads t8code v4.0.0-26.10, which is then built along with t8gui.
 
 ```sh
 cmake -S . -B build -G Ninja
 cmake --build build
-ctest --test-dir build              # protocol, worker on 1/2/4 ranks, server API, browser end to end
+cmake --install build --prefix ~/.local     # optional
 ```
 
-**CMake options:**
-
-| Option | Default | Meaning |
-|---|---|---|
-| `T8GUI_T8CODE_PROVIDER` | `FETCH` | `FETCH` builds the pinned t8code release; `SYSTEM` uses an installed t8code (`find_package(T8CODE)`) |
-| `T8GUI_T8CODE_GIT_TAG` | `v4.0.0-26.10` | t8code release for `FETCH` |
-| `FETCHCONTENT_SOURCE_DIR_T8CODE` | — | build against a local t8code checkout instead of downloading it |
-| `T8GUI_T8CODE_ENABLE_VTK`, `T8GUI_T8CODE_ENABLE_OCC` | `OFF` | build t8code with VTK (VTK reader) or OpenCASCADE (CAD geometry) |
-| `T8GUI_BUILD_FRONTEND` | `ON` | build the web interface with npm (skipped if npm is missing) |
+[INSTALL.md](INSTALL.md) covers:
+- requirements per distribution
+- installing
+- Docker
+- build options
+- clusters
+- troubleshooting
 
 ## Running
 
@@ -108,13 +100,10 @@ ctest --test-dir build              # protocol, worker on 1/2/4 ranks, server AP
 
 ```sh
 docker build -f docker/Dockerfile -t t8gui .
-docker run --rm -p 8080:8080 --shm-size=1g -v "$PWD/meshes:/data" t8gui --max-np 8
+docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8gui
 ```
 
-**Using the image:**
-- Open the printed link. If you publish a host port other than 8080, adjust the port in it.
-- Meshes in the mounted `/data` directory appear in the file browser.
-- Arguments after the image name are passed on to `t8gui`.
+Open the printed link. Meshes in the mounted directory appear in the file browser. See [INSTALL.md](INSTALL.md#docker) for the options.
 
 ## Development
 

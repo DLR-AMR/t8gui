@@ -1,10 +1,10 @@
 # Self-hosting image for t8gui.
 #
 #   docker build -f docker/Dockerfile -t t8gui .
-#   docker run --rm -p 8080:8080 --shm-size=1g -v "$PWD/meshes:/data" t8gui
+#   docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8gui
 #
-# Open the printed link. Pass --np, --max-np, --token, ... after the image name; they are appended to the
-# server's command line. If you publish another host port, adjust the port in the link.
+# Open the printed link; INSTALL.md has the details. Pass --np, --max-np, --token, ... after the image name;
+# they are appended to the server's command line. If you publish another host port, adjust the port in the link.
 
 # ---- Web interface ----
 FROM node:24-bookworm-slim AS frontend

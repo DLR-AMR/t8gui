@@ -352,7 +352,7 @@ main (int argc, char **argv)
   }
   std::printf ("\n  gmsh:     %s\n", config.gmsh.empty () ? "not available" : app.files->gmsh_version ().c_str ());
   if (config.static_dir.empty ()) {
-    std::printf ("  web UI:   not built (see README)\n");
+    std::printf ("  web UI:   not built (see INSTALL.md)\n");
   }
   if (config.host != "127.0.0.1" && config.host != "localhost" && config.token.empty ()) {
     std::printf ("\n  WARNING: listening on %s without a token. Anyone who can reach this port can run commands.\n",
