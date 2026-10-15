@@ -1,0 +1,42 @@
+name: Bug report
+description: t8gui crashed, hung or showed something wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        When the t8code worker crashes, t8gui writes a crash report. The session dialog shows its directory, by default
+        `~/.local/state/t8gui/crash-reports/t8gui-crash-<date>-<time>`, and has a **Download report.md** link. The
+        server also prints the path in its terminal.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash report and logs
+      description: |
+        Drag `report.md` into this field. If the crash involved uploaded or converted files, zip the whole report directory and attach that instead: it also holds `replay.json` and copies of those files.
+
+        Without a crash report (wrong results, error messages), paste the output of the console at the bottom of t8gui and attach the pipeline (toolbar: *Save the pipeline and display settings*).
+      placeholder: Drop report.md or the zipped report directory here.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Input files
+      description: >-
+        Mesh or geometry files needed to reproduce it, unless the crash report has copies of them. Attach them or say
+        where they are.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        Only needed without a crash report: the t8gui commit (`git describe --always --dirty` in the source tree) and
+        the number of MPI processes.

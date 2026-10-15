@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new feature or an improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to do?
+      description: The task behind the request, for example "compare two forests element by element".
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could t8gui help?
+      description: Your idea for the interface or the behavior, and the t8code functions involved, if you know them.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: How you do it today, screenshots, or examples from other tools such as ParaView.
