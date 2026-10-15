@@ -125,6 +125,7 @@ t8gui_session::status () const
                        { "started_at", started_at } };
   if (current == state::running && hello_reply.is_object ()) {
     s["t8code_version"] = hello_reply.value ("t8code_version", "");
+    s["t8code_debug"] = hello_reply.value ("t8code_debug", false);
     s["capabilities"] = hello_reply.value ("capabilities", nlohmann::json::object ());
     s["hostname"] = hello_reply.value ("hostname", "");
     s["pids"] = hello_reply.value ("pids", nlohmann::json::array ());
@@ -434,6 +435,10 @@ t8gui_session::start (int new_np, std::string &error)
   }
   events.log ("server", "t8code " + hello_reply.value ("t8code_version", std::string ("?")) + " is running on "
                           + std::to_string (new_np) + " process(es)");
+  if (hello_reply.value ("t8code_debug", false)) {
+    events.log ("server", "t8code is a debug build (T8_ENABLE_DEBUG, no optimization): forest operations are about "
+                          "10 times slower. Configure with -DCMAKE_BUILD_TYPE=Release for normal use.");
+  }
   set_state (state::running);
   return true;
 }

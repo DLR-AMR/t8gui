@@ -18,12 +18,15 @@
 
 #include "t8gui_forest_ops.hxx"
 
+#include <t8_element/t8_element.h>
 #include <t8_forest/t8_forest_geometrical.h>
 #include <t8_forest/t8_forest_subelement.hxx>
+#include <t8_types/t8_vec.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace
@@ -48,6 +51,7 @@ struct adapt_data
   bool coarsen_elsewhere = false;    /**< Geometric criteria: coarsen families that do not match. */
   int max_level = 0;                 /**< Never refine beyond this level. */
   t8_gloidx_t first_gid = 0;         /**< First global leaf id of forest_from on this rank. */
+  bool per_point = false;            /**< Evaluate one reference point per call (subelement scheme). */
 };
 
 uint64_t
@@ -65,13 +69,33 @@ contains (const std::vector<t8_gloidx_t> &sorted, t8_gloidx_t gid)
   return std::binary_search (sorted.begin (), sorted.end (), gid);
 }
 
-/** Does the element match a geometric criterion (sphere or plane)? */
+/** Does the element match a geometric criterion (sphere or plane)? Computes the centroid and half of
+ * t8_forest_element_diam (the average corner distance from the centroid) from a single geometry evaluation;
+ * the t8code functions evaluate the centroid and every corner in separate calls. */
 bool
 geometric_match (const adapt_data &data, t8_forest_t forest_from, t8_locidx_t which_tree, const t8_element_t *element)
 {
-  double centroid[3];
-  t8_forest_element_centroid (forest_from, which_tree, element, centroid);
-  const double half_diam = 0.5 * t8_forest_element_diam (forest_from, which_tree, element);
+  const t8_eclass_t tree_class = t8_forest_get_tree_class (forest_from, which_tree);
+  const t8_element_shape_t shape = t8_forest_get_scheme (forest_from)->element_get_shape (tree_class, element);
+  const int num_corners = t8_eclass_num_vertices[shape];
+  double ref[T8_ECLASS_MAX_CORNERS + 1][3];
+  double out[T8_ECLASS_MAX_CORNERS + 1][3];
+  std::memcpy (ref, t8_element_corner_ref_coords[shape], sizeof (double) * 3 * num_corners);
+  std::memcpy (ref[num_corners], t8_element_centroid_ref_coords[shape], sizeof (double) * 3);
+  if (data.per_point) {
+    for (int k = 0; k <= num_corners; ++k) {
+      t8_forest_element_from_ref_coords (forest_from, which_tree, element, ref[k], 1, out[k]);
+    }
+  }
+  else {
+    t8_forest_element_from_ref_coords (forest_from, which_tree, element, &ref[0][0], num_corners + 1, &out[0][0]);
+  }
+  const double *centroid = out[num_corners];
+  double half_diam = 0;
+  for (int k = 0; k < num_corners; ++k) {
+    half_diam += t8_dist (out[k], centroid);
+  }
+  half_diam /= num_corners;
   if (data.type == criterion_type::sphere) {
     const double dist = std::sqrt ((centroid[0] - data.center[0]) * (centroid[0] - data.center[0])
                                    + (centroid[1] - data.center[1]) * (centroid[1] - data.center[1])
@@ -426,6 +450,7 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
     source = repartitioned;
   }
   data.first_gid = t8_forest_get_first_local_leaf_element_id (source);
+  data.per_point = from_object.scheme == t8gui_scheme_kind::subelement;
 
   t8_forest_t forest;
   t8_forest_init (&forest);

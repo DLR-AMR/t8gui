@@ -41,6 +41,11 @@ endif ()
 if (T8GUI_BUILD_WORKER)
   if (T8GUI_T8CODE_PROVIDER STREQUAL "FETCH")
     message (STATUS "t8gui: building t8code ${T8GUI_T8CODE_GIT_TAG} from source")
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+      message (WARNING "t8gui: CMAKE_BUILD_TYPE is Debug, so t8code is built without optimization and with its "
+                       "debug checks; forest operations are about 10 times slower. Use -DCMAKE_BUILD_TYPE=Release "
+                       "unless you are debugging t8code.")
+    endif ()
     # Only the library itself is needed.
     set (T8CODE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set (T8CODE_BUILD_TPL_TESTS OFF CACHE BOOL "" FORCE)

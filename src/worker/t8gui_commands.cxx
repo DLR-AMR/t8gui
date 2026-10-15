@@ -56,6 +56,13 @@ readable_file (const std::string &path)
   return stat (path.c_str (), &st) == 0 && S_ISREG (st.st_mode) && access (path.c_str (), R_OK) == 0;
 }
 
+/** t8code defines T8_ENABLE_DEBUG (publicly) when it is built in debug mode: no optimization, many checks. */
+#if T8_ENABLE_DEBUG
+constexpr bool t8code_debug_build = true;
+#else
+constexpr bool t8code_debug_build = false;
+#endif
+
 std::string
 t8code_version ()
 {
@@ -138,6 +145,7 @@ hello (t8gui_worker &worker)
   return { { "protocol", 1 },
            { "t8gui_version", T8GUI_VERSION },
            { "t8code_version", t8code_version () },
+           { "t8code_debug", t8code_debug_build },
            { "mpi_size", worker.size },
            { "pids", pids },
            { "hostname", hostname },

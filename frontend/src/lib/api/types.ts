@@ -28,6 +28,7 @@ export interface SessionStatus {
   journal_length: number;
   started_at: number;
   t8code_version?: string;
+  t8code_debug?: boolean;
   capabilities?: { vtk: boolean; occ: boolean; subelements: boolean };
   hostname?: string;
   pids?: number[];

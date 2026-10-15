@@ -20,6 +20,9 @@
       not running — click to start
     {/if}
   </button>
+  {#if session?.state === 'running' && session.t8code_debug}
+    <span class="warn" title="t8code was compiled without optimization and with its debug checks, so forest operations are about 10 times slower. Configure with -DCMAKE_BUILD_TYPE=Release.">debug build of t8code (slow)</span>
+  {/if}
   {#if !app.connected}<span class="warn">connection to the server lost, reconnecting…</span>{/if}
   <span class="sep"></span>
   <span class="num">{visible.length} visible · {elements.toLocaleString()} elements</span>

@@ -133,7 +133,9 @@ struct quantizer
   float
   coord (double x, int c) const
   {
-    const long long key = std::llround ((x - origin[c]) / step);
+    /* Round half away from zero like std::llround, but inline: the libm call dominated this function. */
+    const double scaled = (x - origin[c]) / step;
+    const long long key = static_cast<long long> (scaled + (scaled < 0 ? -0.5 : 0.5));
     return static_cast<float> (static_cast<double> (key) * step);
   }
 };
