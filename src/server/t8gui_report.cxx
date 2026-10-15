@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -270,7 +271,13 @@ resolve_backtrace (const json &lines, double since, const std::string &worker)
     return std::string ();
   }
   std::vector<std::string> argv = { addr2line, "-C", "-f", "-e", worker };
-  argv.insert (argv.end (), offsets.begin (), offsets.end ());
+  for (const std::string &offset : offsets) {
+    /* The frames are return addresses. Look up the call just before them: after a call that does not return (like
+     * the one to sc_abort), the return address may already belong to the next function. */
+    char call[32];
+    std::snprintf (call, sizeof (call), "0x%llx", std::strtoull (offset.c_str (), nullptr, 16) - 1);
+    argv.push_back (call);
+  }
   std::string output;
   if (t8gui_run (argv, output, 30) != 0) {
     return std::string ();
