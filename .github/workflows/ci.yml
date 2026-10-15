@@ -7,13 +7,20 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    # Debian, because the mpich package of Ubuntu 24.04 cannot start parallel jobs: it is linked with libpmix, which its
+    # mpiexec does not serve, so every process runs alone (https://bugs.launchpad.net/ubuntu/+source/mpich/+bug/2072338).
+    # MPICH keeps its shared memory in /dev/shm, which a container only gets 64 MB of by default.
+    container:
+      image: debian:trixie
+      options: --shm-size=1g
     steps:
-      - uses: actions/checkout@v4
-
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build libmpich-dev mpich zlib1g-dev gmsh
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git gmsh libmpich-dev mpich \
+            ninja-build python3 zlib1g-dev
+
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:

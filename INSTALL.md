@@ -28,7 +28,7 @@ t8gui runs on **Linux with glibc 2.34 or newer**, for example Ubuntu 22.04, Debi
 | VTK | optional | reading `.vtu`, `.vtp`, `.pvtu` and `.pvtp` files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
 | OpenCASCADE | optional | curved geometry from CAD files (see [VTK and OpenCASCADE](#vtk-and-opencascade)) |
 
-Tested with Ubuntu 24.04 (also under WSL2), GCC 13.3, MPICH 5.0, Open MPI 4.1, CMake 3.28, Node.js 24 and gmsh 4.12. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+Tested with Ubuntu 24.04 (also under WSL2) with GCC 13.3, Open MPI 4.1, MPICH 5.0, CMake 3.28 and gmsh 4.12, and in the CI with Debian 13, GCC 14.2, MPICH 4.2, CMake 3.31 and gmsh 4.13; Node.js 24 in both. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 
 **gmsh** is optional:
 - **What t8code reads itself:** ASCII `.msh` files in format 4.1 with first-order elements.
@@ -46,6 +46,8 @@ sudo apt install libvtk9-dev libocct-foundation-dev libocct-modeling-data-dev li
 ```
 
 If Open MPI is installed as well, `mpicc` and `mpiexec` may still point to it, because Debian prefers Open MPI. Then configure with `-DMPI_EXECUTABLE_SUFFIX=.mpich`, which selects `mpicc.mpich` and `mpiexec.mpich`.
+
+**Ubuntu 24.04:** install `libopenmpi-dev openmpi-bin` instead of `libmpich-dev mpich`. Ubuntu 24.04's mpich package cannot start parallel jobs: its library expects PMIx, which its own `mpiexec` does not provide, so every process runs as a job of its own ([Launchpad bug 2072338](https://bugs.launchpad.net/ubuntu/+source/mpich/+bug/2072338)). Debian and other Ubuntu releases are not affected.
 
 **Node.js:** distributions often ship an older version (Ubuntu 24.04 has 18). Install a current LTS release from [nodejs.org](https://nodejs.org), with [nvm](https://github.com/nvm-sh/nvm) (`nvm install 24`), or from conda-forge (`conda create -n node -c conda-forge nodejs=24`, then `conda activate node`). Node.js is only needed for building, not for running t8gui.
 
@@ -238,7 +240,7 @@ t8gui stores nothing else. Each run uses a temporary directory in `$TMPDIR` (def
 | `Could NOT find MPI` | Install the MPI development files (`libmpich-dev`), or load your MPI module before configuring. |
 | `Found MPI_C:` names the library of another MPI | `CMAKE_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` in the environment contain system library directories, which CMake searches before the directory of the MPI. Unset them and configure in a new build directory. |
 | `'close_range' was not declared` | glibc is older than 2.34, see [Requirements](#requirements). |
-| `t8code runs on 1 MPI process(es) instead of 4`, or the console shows `MPI_Init` failing (e.g. `unsupported PMI version`) | The launcher belongs to another MPI than the one t8gui was built with. Configure with the right MPI (see [Choosing the MPI](#build-options)), or pass a matching `--mpi-launcher`. |
+| `t8code runs on 1 MPI process(es) instead of 4`, or the console shows `MPI_Init` failing (e.g. `unsupported PMI version`) | Either the launcher belongs to another MPI than the one t8gui was built with: configure with the right MPI (see [Choosing the MPI](#build-options)), or pass a matching `--mpi-launcher`. Or the MPI cannot start parallel jobs, like the mpich package of Ubuntu 24.04: use Open MPI there (see [Requirements](#requirements)). |
 | `the worker did not connect within … s` | Run the self-test with the same launcher to see MPI's error. On clusters, rank 0 must run on the node of the server. |
 | Open MPI reports `There are not enough slots available` | Add `--oversubscribe` to your `--mpi-launcher`. The default launcher for Open MPI already includes it. |
 | The printed link uses another port than 8080 | Port 8080 was taken, so t8gui used the next free one. Choose a port with `--port`, or add `--strict-port` to get an error instead. |

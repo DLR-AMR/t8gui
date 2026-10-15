@@ -421,10 +421,12 @@ t8gui_session::start (int new_np, std::string &error)
     failure = "the worker did not answer: " + hello_result.error;
   }
   else if (mpi_size != new_np) {
-    /* A launcher of another MPI starts np unrelated single-process jobs instead of one job with np processes. */
+    /* A launcher of another MPI starts np unrelated single-process jobs instead of one job with np processes. So does
+     * the mpich package of Ubuntu 24.04, whose library expects PMIx, which its own mpiexec does not provide. */
     failure = "t8code runs on " + std::to_string (mpi_size) + " MPI process(es) instead of " + std::to_string (new_np)
-              + ": the MPI launcher probably belongs to another MPI than the one t8gui-worker was built with "
-                "(see --mpi-launcher)";
+              + ". Either the MPI launcher belongs to another MPI than the one t8gui-worker was built with (see "
+                "--mpi-launcher), or the MPI cannot start parallel jobs, like the mpich package of Ubuntu 24.04 (see "
+                "INSTALL.md)";
   }
   if (!failure.empty ()) {
     error = failure;
