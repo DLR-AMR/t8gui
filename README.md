@@ -11,6 +11,8 @@ A self-hosted, browser-based GUI for [t8code](https://github.com/DLR-AMR/t8code)
 
 __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with our usual strive for human based quality assurance and human understanding of code. Nobody in our team has the capabilities and time to maintain a GUI for t8code. This codebase is also not critical in anyway and just for demonstration purposes.
 
+<img width="1418" height="903" alt="t8gui_screenshot" src="https://github.com/user-attachments/assets/fc449393-8790-4143-8d12-7ceda23f17d6" />
+
 ## Features
 
 - **Sources:**
