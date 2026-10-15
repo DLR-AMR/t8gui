@@ -136,14 +136,24 @@ sanitize_name (const std::string &name)
   return safe.empty () ? std::string ("export") : safe;
 }
 
+/** Served at / when there is no built web interface. Self-contained, since t8gui must work offline. */
 const char *fallback_page = R"HTML(<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>t8gui</title>
-<style>body{font:15px system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#222}
-code{background:#eee;padding:.1rem .3rem;border-radius:4px}</style></head>
-<body><h1>t8gui server is running</h1>
-<p>The web interface has not been built. Build it with <code>npm ci &amp;&amp; npm run build</code> in
-<code>frontend/</code> (or configure CMake with <code>-DT8GUI_BUILD_FRONTEND=ON</code>), or point the server to it with
-<code>--static-dir</code>.</p><p>The API is available under <code>/api</code>.</p></body></html>)HTML";
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>t8gui</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:42rem;margin:4rem auto;padding:0 1rem}
+h1{font-size:1.6em;line-height:1.25}
+code{background:rgba(128,128,128,.2);padding:.1rem .3rem;border-radius:4px;white-space:nowrap}</style></head>
+<body><h1>t8gui was built without its web interface</h1>
+<p>The server is running, but the build skipped the web interface, or building it failed.</p>
+<p>To get the interface:</p>
+<ol><li>Install Node.js 22.12 or newer if you don't have it; see &ldquo;Node.js&rdquo; under Requirements in
+<code>INSTALL.md</code>.</li>
+<li>In the source directory, run <code>cmake --build build</code> again and look for errors from npm.</li>
+<li>If you use an installed t8gui, install it again with the prefix you used before, e.g.
+<code>cmake --install build --prefix ~/.local</code>.</li>
+<li>Restart t8gui and reload this page.</li></ol>
+<p>Or start t8gui with <code>--static-dir &lt;dir&gt;</code>, where <code>&lt;dir&gt;</code> contains a built web
+interface, such as <code>frontend/dist</code> in the source directory.</p>
+<p>The API is available under <code>/api</code>.</p></body></html>)HTML";
 
 /** Resolve file paths in a command and convert/mesh files with gmsh where needed. Fills \a request with the
  * command that will be sent to the worker. */

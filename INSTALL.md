@@ -118,7 +118,7 @@ It reads the mesh, refines it uniformly to level 2 and prints `selftest: 196 tre
 | `FETCHCONTENT_SOURCE_DIR_T8CODE` | — | build this t8code checkout instead of downloading the release |
 | `T8GUI_T8CODE_ENABLE_VTK` | `OFF` | build t8code with VTK, for the VTK reader |
 | `T8GUI_T8CODE_ENABLE_OCC` | `OFF` | build t8code with OpenCASCADE, for CAD geometry |
-| `T8GUI_BUILD_FRONTEND` | `ON` | build the web interface; skipped with a message if npm is missing |
+| `T8GUI_BUILD_FRONTEND` | `ON` | build the web interface; without npm and Node.js ≥ 22.12, configure stops with an error |
 | `T8GUI_NPM` | `npm` on the `PATH` | npm used for the web interface |
 | `T8GUI_BUILD_TESTS` | `ON` | build the tests (needs Python 3) |
 
@@ -231,8 +231,9 @@ t8gui stores nothing else. Each run uses a temporary directory in `$TMPDIR` (def
 
 | Problem | Solution |
 |---|---|
-| Configure prints `npm not found, the web UI is not built`, and the browser shows "t8gui server is running" instead of the interface | Install Node.js ≥ 22.12 and configure again, or pass `-DT8GUI_NPM=<path to npm>`. |
-| `npm ci` or `npm run build` fails | Check `node --version`: the build needs Node.js ≥ 22.12. |
+| The browser shows "t8gui was built without its web interface", and the start output says `web UI: not built` | The server was built, but not the web interface. Run `cmake --build build` again and fix the errors it shows (see the next rows), install again if you use an installed t8gui, and restart t8gui. |
+| Configure stops with `The web interface needs Node.js >= 22.12 with npm` | Install Node.js ≥ 22.12 (see [Requirements](#requirements)) and configure again, or pass the npm of a newer Node.js with `-DT8GUI_NPM=<path to npm>`. `-DT8GUI_BUILD_FRONTEND=OFF` builds t8gui without its web interface. |
+| `npm ci` or `npm run build` fails | npm's error messages in the build output name the cause. For certificate errors, see the next row; without network access, see [No network access](#build-options). |
 | `the TLS certificate of github.com cannot be verified`, `SSL certificate problem`, `server certificate verification failed`, or npm's `UNABLE_TO_VERIFY_LEAF_SIGNATURE` | The CA file used for downloads lacks the root certificate of your network's proxy; see [Downloads and certificates](#downloads-and-certificates). Do not set `CMAKE_TLS_VERIFY=0`. |
 | `Could NOT find Python3` | Install Python 3 or configure with `-DT8GUI_BUILD_TESTS=OFF`. |
 | `Cannot find OCC include dir` | t8code's `FindOpenCASCADE.cmake` does not find an OpenCASCADE outside `/usr`. Pass `-DOpenCASCADE_INCLUDE_DIR` and `-DOpenCASCADE_LINK_DIRECTORY`, see [VTK and OpenCASCADE](#vtk-and-opencascade). |

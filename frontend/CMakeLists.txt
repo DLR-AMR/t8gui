@@ -1,9 +1,22 @@
 # Builds the web UI with npm. The server finds it in <prefix>/share/t8gui/www (installed) or frontend/dist
-# (source tree). Without npm the UI is skipped; the server then shows a short notice instead.
+# (source tree). Without it, the server only shows a notice, so configuring stops if the UI cannot be built.
+
+# Stops configuring with an error that names the problem and how to go on. T8GUI_NPM is searched for again on the
+# next configure, e.g. after a newer Node.js has been installed.
+function (t8gui_frontend_error problem)
+  unset (T8GUI_NPM CACHE)
+  message (FATAL_ERROR "t8gui: ${problem}. The web interface needs Node.js >= 22.12 with npm. Either\n"
+                       "  - install it (see \"Node.js\" under Requirements in INSTALL.md) and configure again,\n"
+                       "  - pass the npm of a Node.js >= 22.12: -DT8GUI_NPM=<path to npm>, or\n"
+                       "  - configure with -DT8GUI_BUILD_FRONTEND=OFF to build t8gui without its web interface.")
+endfunction ()
+
 find_program (T8GUI_NPM npm)
 if (NOT T8GUI_NPM)
-  message (STATUS "t8gui: npm not found, the web UI is not built (install Node.js >= 22.12 or set T8GUI_NPM)")
-  return ()
+  t8gui_frontend_error ("npm was not found")
+endif ()
+if (NOT EXISTS "${T8GUI_NPM}")
+  t8gui_frontend_error ("T8GUI_NPM is ${T8GUI_NPM}, which does not exist")
 endif ()
 
 # npm's own scripts start with `#!/usr/bin/env node`; make sure the node next to npm is found. Node.js verifies TLS
@@ -12,6 +25,16 @@ get_filename_component (t8gui_node_dir "${T8GUI_NPM}" DIRECTORY)
 set (t8gui_npm_env ${CMAKE_COMMAND} -E env "PATH=${t8gui_node_dir}:$ENV{PATH}")
 if (CMAKE_TLS_CAINFO)
   list (APPEND t8gui_npm_env "NODE_EXTRA_CA_CERTS=${CMAKE_TLS_CAINFO}")
+endif ()
+
+# With an older node, npm ci and vite fail with errors that don't name the cause.
+execute_process (COMMAND ${t8gui_npm_env} node --version OUTPUT_VARIABLE t8gui_node_output ERROR_QUIET)
+string (REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" t8gui_node_version "${t8gui_node_output}")
+if (NOT t8gui_node_version)
+  t8gui_frontend_error ("no node was found to run ${T8GUI_NPM}")
+endif ()
+if (t8gui_node_version VERSION_LESS 22.12)
+  t8gui_frontend_error ("${T8GUI_NPM} runs with Node.js ${t8gui_node_version}")
 endif ()
 set (frontend_dir ${CMAKE_CURRENT_SOURCE_DIR})
 
