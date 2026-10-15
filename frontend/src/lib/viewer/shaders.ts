@@ -48,14 +48,16 @@ void main() {
     float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0));
     color = mix(color, selectionColor, 0.5 + 0.25 * stripe);
   }
-  float d = min(min(vEdge.x, vEdge.y), min(vEdge.z, vEdge.w));
-  float w = max(fwidth(d), 1e-6);
-  float width = selected ? max(edgeWidth, 2.0) : edgeWidth;
-  float edge = 1.0 - smoothstep(width * w * 0.5, width * w * 0.5 + w, d);
-  // Faces only a few pixels wide would be all edge: fade the edges out there (w ~ 1 / face size in pixels).
-  float density = clamp((0.3 - w) / 0.18, 0.0, 1.0);
-  float amount = selected ? edge : showEdges * edge * density;
-  color = mix(color, selected ? selectionColor : edgeColor, amount);
+  // Distance to the nearest edge in pixels: each component is zero on one edge of the face and grows linearly
+  // across it, so dividing it by the length of its screen-space gradient gives the distance to that edge.
+  vec4 gradient = sqrt(dFdx(vEdge) * dFdx(vEdge) + dFdy(vEdge) * dFdy(vEdge));
+  vec4 pixels = vEdge / max(gradient, vec4(1e-6));
+  float d = min(min(pixels.x, pixels.y), min(pixels.z, pixels.w));
+  // Lines are edgeWidth pixels wide, with a one-pixel antialiasing ramp centered on their border. They keep this
+  // width however small the faces get, so finely refined regions take on the edge color, as in ParaView.
+  float halfWidth = 0.5 * (selected ? max(edgeWidth, 2.0) : edgeWidth);
+  float edge = 1.0 - smoothstep(halfWidth - 0.5, halfWidth + 0.5, d);
+  color = mix(color, selected ? selectionColor : edgeColor, selected ? edge : showEdges * edge);
   fragColor = vec4(color, opacity);
 }`;
 
