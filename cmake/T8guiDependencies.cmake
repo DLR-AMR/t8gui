@@ -6,6 +6,73 @@
 
 include (FetchContent)
 
+# ---- Certificates for downloads ----
+# Downloads always verify TLS certificates. CMake, git and Node.js from conda, pip or nvm check them against CA lists
+# of their own, which lack the root certificate that IT installs into the system's CA store for a TLS-inspecting
+# proxy; CMake's error then suggests turning verification off. So CMake, git and npm (frontend/CMakeLists.txt) all
+# get one CA file: CMAKE_TLS_CAINFO if given, else SSL_CERT_FILE, else the system's.
+if (NOT CMAKE_TLS_CAINFO AND DEFINED ENV{CMAKE_TLS_CAINFO})
+  set (CMAKE_TLS_CAINFO "$ENV{CMAKE_TLS_CAINFO}")
+endif ()
+if (NOT CMAKE_TLS_CAINFO AND DEFINED ENV{SSL_CERT_FILE})
+  set (CMAKE_TLS_CAINFO "$ENV{SSL_CERT_FILE}")
+endif ()
+if (NOT CMAKE_TLS_CAINFO)
+  foreach (t8gui_ca_bundle /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem
+                           /etc/ssl/cert.pem)
+    if (EXISTS ${t8gui_ca_bundle})
+      set (CMAKE_TLS_CAINFO ${t8gui_ca_bundle})
+      break ()
+    endif ()
+  endforeach ()
+endif ()
+if (CMAKE_TLS_CAINFO)
+  if (NOT EXISTS "${CMAKE_TLS_CAINFO}")
+    message (FATAL_ERROR "t8gui: the CA file ${CMAKE_TLS_CAINFO} (CMAKE_TLS_CAINFO or SSL_CERT_FILE) does not exist")
+  endif ()
+  # FetchContent passes CMAKE_TLS_CAINFO to its own downloads only. Every git process of this configure run inherits
+  # the environment, including the clones of submodules and of t8code's dependencies.
+  set (ENV{GIT_SSL_CAINFO} "${CMAKE_TLS_CAINFO}")
+endif ()
+# CMake before 3.31 does not verify by default; 3.30 and later take the default from the environment.
+if (NOT DEFINED CMAKE_TLS_VERIFY)
+  if (DEFINED ENV{CMAKE_TLS_VERIFY})
+    set (CMAKE_TLS_VERIFY "$ENV{CMAKE_TLS_VERIFY}")
+  else ()
+    set (CMAKE_TLS_VERIFY ON)
+  endif ()
+endif ()
+if (NOT CMAKE_TLS_VERIFY)
+  message (WARNING "t8gui: CMAKE_TLS_VERIFY is off, so downloads are not checked for tampering. t8gui does not need "
+                   "this: unset it, and if certificates cannot be verified, see \"Downloads and certificates\" in "
+                   "INSTALL.md.")
+elseif (NOT FETCHCONTENT_FULLY_DISCONNECTED AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON
+        AND NOT EXISTS "${FETCHCONTENT_BASE_DIR}/nlohmann_json-src")
+  # Before the first download, check the certificates once: FetchContent's errors for this are long and recommend
+  # turning verification off.
+  file (DOWNLOAD https://github.com/robots.txt STATUS t8gui_tls_status TIMEOUT 60)
+  list (GET t8gui_tls_status 0 t8gui_tls_code)
+  list (GET t8gui_tls_status 1 t8gui_tls_message)
+  # curl's error codes for TLS handshakes, certificates and CA files.
+  if (t8gui_tls_code MATCHES "^(35|51|53|54|58|59|60|64|66|77|80|82|83|90|91)$")
+    set (t8gui_ca_file "${CMAKE_TLS_CAINFO}")
+    if (NOT t8gui_ca_file)
+      set (t8gui_ca_file "the CA list built into CMake (no system CA bundle was found)")
+    endif ()
+    message (FATAL_ERROR
+      "t8gui: the TLS certificate of github.com cannot be verified (${t8gui_tls_message}), so t8code and the other "
+      "dependencies cannot be downloaded safely. Certificates are checked against "
+      "${t8gui_ca_file}.\n"
+      "This usually means that the network inspects TLS, for example through a company proxy, and that the root "
+      "certificate of that proxy is not in this file. Either\n"
+      "  - add your organization's root certificate to the system's CA store (Debian and Ubuntu: copy it as a .crt "
+      "file to /usr/local/share/ca-certificates/ and run 'sudo update-ca-certificates'), or\n"
+      "  - pass a CA file that contains it: -DCMAKE_TLS_CAINFO=<file>.\n"
+      "t8gui uses the same file for git and npm. Do not turn verification off (CMAKE_TLS_VERIFY=0). See \"Downloads "
+      "and certificates\" in INSTALL.md.")
+  endif ()
+endif ()
+
 set (T8GUI_T8CODE_PROVIDER "FETCH" CACHE STRING
      "Where t8code comes from: FETCH builds the pinned release, SYSTEM uses find_package (T8CODE)")
 set_property (CACHE T8GUI_T8CODE_PROVIDER PROPERTY STRINGS FETCH SYSTEM)

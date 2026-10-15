@@ -6,9 +6,13 @@ if (NOT T8GUI_NPM)
   return ()
 endif ()
 
-# npm's own scripts start with `#!/usr/bin/env node`; make sure the node next to npm is found.
+# npm's own scripts start with `#!/usr/bin/env node`; make sure the node next to npm is found. Node.js verifies TLS
+# certificates against a CA list of its own; it also gets the CA file of the other downloads (cmake/T8guiDependencies).
 get_filename_component (t8gui_node_dir "${T8GUI_NPM}" DIRECTORY)
 set (t8gui_npm_env ${CMAKE_COMMAND} -E env "PATH=${t8gui_node_dir}:$ENV{PATH}")
+if (CMAKE_TLS_CAINFO)
+  list (APPEND t8gui_npm_env "NODE_EXTRA_CA_CERTS=${CMAKE_TLS_CAINFO}")
+endif ()
 set (frontend_dir ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_custom_command (

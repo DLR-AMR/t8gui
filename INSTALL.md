@@ -141,6 +141,21 @@ cmake -S . -B build -G Ninja -DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<t8code
 3. Build the web interface on the first machine as well (`npm ci && npm run build` in `frontend/`).
 4. Configure with `-DT8GUI_BUILD_FRONTEND=OFF`, and after installing, copy `frontend/dist/` to `<prefix>/share/t8gui/www/`.
 
+### Downloads and certificates
+
+Every download checks the server's TLS certificate, so nothing can be swapped on the way. CMake, git and npm all check against the same CA file, the first of:
+1. `-DCMAKE_TLS_CAINFO=<file>`
+2. the `SSL_CERT_FILE` environment variable
+3. the system's CA bundle, for example `/etc/ssl/certs/ca-certificates.crt`
+
+This matters behind a company proxy that inspects TLS. Its root certificate is usually only in the system's store, not in the lists that CMake, git or Node.js from conda, pip or nvm bring along.
+
+If configure stops because the certificate of github.com cannot be verified, the CA file lacks that root certificate. Either:
+- **Add it to the system's store.** On Debian and Ubuntu, copy it as a `.crt` file to `/usr/local/share/ca-certificates/`, then run `sudo update-ca-certificates`. On WSL, Linux does not see the Windows certificate store: export the certificate in Windows (`certmgr.msc` → Trusted Root Certification Authorities → the certificate → All Tasks → Export, "Base-64 encoded X.509"), then add it as above.
+- **Pass a file that contains it:** `-DCMAKE_TLS_CAINFO=<file>`. This needs no administrator rights.
+
+Do not set `CMAKE_TLS_VERIFY=0`, which CMake's own error message suggests: it switches the check off for every download, and t8gui warns about it.
+
 ### VTK and OpenCASCADE
 
 Two optional libraries add features to t8code:
@@ -216,6 +231,7 @@ t8gui stores nothing else. Each run uses a temporary directory in `$TMPDIR` (def
 |---|---|
 | Configure prints `npm not found, the web UI is not built`, and the browser shows "t8gui server is running" instead of the interface | Install Node.js ≥ 22.12 and configure again, or pass `-DT8GUI_NPM=<path to npm>`. |
 | `npm ci` or `npm run build` fails | Check `node --version`: the build needs Node.js ≥ 22.12. |
+| `the TLS certificate of github.com cannot be verified`, `SSL certificate problem`, `server certificate verification failed`, or npm's `UNABLE_TO_VERIFY_LEAF_SIGNATURE` | The CA file used for downloads lacks the root certificate of your network's proxy; see [Downloads and certificates](#downloads-and-certificates). Do not set `CMAKE_TLS_VERIFY=0`. |
 | `Could NOT find Python3` | Install Python 3 or configure with `-DT8GUI_BUILD_TESTS=OFF`. |
 | `Cannot find OCC include dir` | t8code's `FindOpenCASCADE.cmake` does not find an OpenCASCADE outside `/usr`. Pass `-DOpenCASCADE_INCLUDE_DIR` and `-DOpenCASCADE_LINK_DIRECTORY`, see [VTK and OpenCASCADE](#vtk-and-opencascade). |
 | `Could not find a package configuration file provided by "VTK"` | Pass `-DVTK_DIR=<vtk>/lib/cmake/vtk-<version>`. |
