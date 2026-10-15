@@ -62,6 +62,7 @@ usage ()
     "  --static-dir <dir>     directory of the built web interface\n"
     "  --token <token>        access token (default: random); --no-token disables authentication\n"
     "  --allow-host <name>    additional host name accepted in requests (repeatable)\n"
+    "  --url-host <name>      host name shown in the printed link (e.g. localhost inside a container)\n"
     "  --max-elements <n>     refuse uniform refinements beyond n elements (default 50000000)\n"
     "  --max-upload-mb <n>    largest upload in MiB (default 2048)\n"
     "  --gmsh <path>|none     gmsh executable used to convert and mesh files (default: gmsh in PATH)\n"
@@ -143,6 +144,7 @@ main (int argc, char **argv)
   t8gui_server_config config;
   config.max_np = std::max (1, static_cast<int> (std::thread::hardware_concurrency ()));
   bool no_token = false;
+  std::string url_host;
   bool max_np_given = false;
   std::string launcher_option;
 
@@ -195,6 +197,9 @@ main (int argc, char **argv)
     }
     else if (arg == "--allow-host") {
       config.allowed_hosts.push_back (value ());
+    }
+    else if (arg == "--url-host") {
+      url_host = value ();
     }
     else if (arg == "--max-elements") {
       config.max_elements = std::atoll (value ().c_str ());
@@ -330,8 +335,9 @@ main (int argc, char **argv)
     return EXIT_FAILURE;
   }
 
-  const std::string display_host
-    = (config.host == "0.0.0.0" || config.host == "::") ? std::string (hostname) : config.host;
+  const std::string display_host = !url_host.empty ()                                  ? url_host
+                                   : (config.host == "0.0.0.0" || config.host == "::") ? std::string (hostname)
+                                                                                       : config.host;
   std::string url = "http://" + display_host + ":" + std::to_string (port) + "/";
   if (!config.token.empty ()) {
     url += "?token=" + config.token;

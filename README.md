@@ -112,7 +112,7 @@ docker run --rm -p 8080:8080 --shm-size=1g -v "$PWD/meshes:/data" t8gui --max-np
 ```
 
 **Using the image:**
-- Open the printed link, replacing the container name in it with `localhost`.
+- Open the printed link. If you publish a host port other than 8080, adjust the port in it.
 - Meshes in the mounted `/data` directory appear in the file browser.
 - Arguments after the image name are passed on to `t8gui`.
 

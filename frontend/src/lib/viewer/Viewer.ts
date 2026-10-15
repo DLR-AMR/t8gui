@@ -6,7 +6,6 @@ import { decodePayload, type MeshPayload } from '../api/payload';
 import { CameraController } from './cameraController';
 import type { DisplaySettings } from './display';
 import { MeshActor, type ThemeColors } from './MeshActor';
-import { colormapLut } from './colormaps';
 import { MeshWorkerClient } from './meshWorkerClient';
 
 export type InteractionMode = 'rotate' | 'pan' | 'zoom' | 'select';
@@ -137,7 +136,7 @@ export class Viewer {
     actor.group.visible = visible;
     await actor.rebuild(true);
     actor.recolor(this.theme);
-    actor.updateCurve(colormapLut('magma'));
+    actor.updateCurve(this.theme.theme);
     if (previous) this.removeMesh(objectId, false);
     this.actors.set(objectId, actor);
     this.scene.add(actor.group);
@@ -174,7 +173,7 @@ export class Viewer {
     actor.display = structuredClone(display);
     const rebuilt = await actor.rebuild();
     actor.applyRepresentation();
-    if (rebuilt || previous.sfcCurve !== display.sfcCurve) actor.updateCurve(colormapLut('magma'));
+    if (rebuilt || previous.sfcCurve !== display.sfcCurve) actor.updateCurve(this.theme.theme);
     if (rebuilt || JSON.stringify(previous.coloring) !== JSON.stringify(display.coloring)) {
       actor.recolor(this.theme);
       this.callbacks.legend?.(objectId);
@@ -189,7 +188,10 @@ export class Viewer {
 
   setTheme(theme: ViewerTheme) {
     this.theme = theme;
-    for (const actor of this.actors.values()) actor.recolor(theme);
+    for (const actor of this.actors.values()) {
+      actor.recolor(theme);
+      actor.updateCurve(theme.theme);
+    }
     this.updateAxesLabels();
     this.invalidate(false);
     for (const id of this.actors.keys()) this.callbacks.legend?.(id);
@@ -284,6 +286,8 @@ export class Viewer {
     const sphere = this.visibleBounds();
     if (sphere) this.controller.sceneRadius = Math.max(sphere.radius, 1e-9);
     this.controller.sync(size.x / size.y);
+    const ratio = renderer.getPixelRatio();
+    for (const actor of this.actors.values()) actor.setResolution(size.x * ratio, size.y * ratio);
     // The canvas is transparent; the viewport's CSS gradient shows through.
     renderer.setRenderTarget(null);
     renderer.setScissorTest(false);

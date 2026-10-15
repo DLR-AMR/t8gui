@@ -3,8 +3,8 @@
 #   docker build -f docker/Dockerfile -t t8gui .
 #   docker run --rm -p 8080:8080 --shm-size=1g -v "$PWD/meshes:/data" t8gui
 #
-# Open the printed link (replace the container's host name by localhost). Pass --np, --max-np, --token, ...
-# after the image name; they are appended to the server's command line.
+# Open the printed link. Pass --np, --max-np, --token, ... after the image name; they are appended to the
+# server's command line. If you publish another host port, adjust the port in the link.
 
 # ---- Web interface ----
 FROM node:24-bookworm-slim AS frontend
@@ -41,4 +41,4 @@ ENV OMPI_MCA_btl_vader_single_copy_mechanism=none \
     OMPI_MCA_rmaps_base_oversubscribe=1
 EXPOSE 8080
 VOLUME ["/data"]
-ENTRYPOINT ["/opt/t8gui/bin/t8gui", "--host", "0.0.0.0", "--port", "8080", "--strict-port", "--data-dir", "/data"]
+ENTRYPOINT ["/opt/t8gui/bin/t8gui", "--host", "0.0.0.0", "--port", "8080", "--strict-port", "--url-host", "localhost", "--data-dir", "/data"]
