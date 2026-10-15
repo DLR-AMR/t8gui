@@ -93,15 +93,6 @@ cmake --install build --prefix ~/.local     # optional
 - Requests with foreign `Host` or `Origin` headers are rejected.
 - `.geo` files are gmsh scripts and are only run after you confirm that you trust them.
 
-## Docker
-
-```sh
-docker build -f docker/Dockerfile -t t8gui .
-docker run --rm -p 127.0.0.1:8080:8080 --shm-size=1g -v "$HOME/meshes:/data" t8gui
-```
-
-Open the printed link. Meshes in the mounted directory appear in the file browser.
-
 ## Development
 
 ```sh
