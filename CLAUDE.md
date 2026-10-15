@@ -1,0 +1,200 @@
+# t8gui
+
+t8gui is a self-hosted web GUI for t8code. It has three parts:
+- **Server:** a C++ HTTP server.
+- **Worker:** an MPI program that links t8code.
+- **Web interface:** a browser UI (Svelte + three.js).
+
+It is used to look at and manipulate cmeshes and forests, and to find bugs in t8code.
+
+**ALWAYS RESPOND IN ENGLISH**
+
+## Core Working Principles
+
+1. For maximum efficiency, whenever you need to perform multiple independent operations, invoke all relevant tools simultaneously and in parallel.
+2. Before you finish, verify your solution: build, tests, and for UI changes a look at the result in a browser.
+3. Do what has been asked; nothing more, nothing less.
+4. NEVER create files unless they're absolutely necessary for achieving your goal.
+5. ALWAYS prefer editing an existing file to creating a new one.
+6. NEVER proactively create documentation files (*.md) or README files.
+7. C++ follows t8code's coding guideline where it applies: https://github.com/DLR-AMR/t8code/wiki/Coding-Guideline
+
+## t8code Bugs: Don't Work Around Them
+
+t8gui is also a test bench for t8code. Sometimes t8code aborts, gives wrong results or behaves strangely. Then:
+
+- **Do not fix, patch or work around it in t8gui.** Don't reimplement t8code functionality. Don't post-process its results. Don't switch to internals to get around the problem.
+- **Keep it visible.** t8gui shows t8code's errors as they are. A guard that turns a known abort into a clear error message is acceptable, so the worker survives. Its comment names the t8code behavior it guards against, so it can be removed once t8code is fixed.
+- **Existing workarounds** stay as they are. Don't add new ones.
+
+## Project Stack
+
+| Part | Technology |
+|---|---|
+| Server `t8gui` (`src/server/`) | C++20, cpp-httplib, nlohmann/json; does not link t8code |
+| Worker `t8gui-worker` (`src/worker/`) | C++20, MPI, t8code v4.0.0-26.10 with libsc and p4est, fetched and linked statically |
+| Shared code (`src/common/`) | frame protocol, sockets |
+| Web interface (`frontend/`) | Svelte 5 (runes), TypeScript, Vite, three.js, lucide icons; nothing loaded from CDNs |
+| Build | CMake ≥ 3.19 with FetchContent; Ninja |
+| Tests | CTest; Python worker and API tests; Playwright browser test; vitest and svelte-check for the frontend |
+| Optional | gmsh (file conversion and meshing), VTK and OpenCASCADE inside t8code |
+
+MPICH is the preferred MPI; Open MPI works too. Build options, MPI selection and dependencies are documented in `INSTALL.md`.
+
+## Architecture
+
+```
+browser ──HTTP/SSE──▶ t8gui (server) ──Unix socket──▶ mpiexec -n N t8gui-worker (t8code)
+```
+
+- **Server:**
+  - Serves the UI and the JSON API (`src/server/t8gui_http.cxx`).
+  - Converts and meshes files with gmsh.
+  - Starts the worker with the `mpiexec` of the MPI it was built with.
+  - Journals mutating commands, so the pipeline can be replayed on another number of processes or after a crash.
+- **Worker commands** (`src/worker/t8gui_commands.cxx`):
+  1. Rank 0 receives a JSON command and validates it (`t8gui_command_prepare`).
+  2. Rank 0 broadcasts it.
+  3. All ranks execute it collectively (`t8gui_command_execute`).
+  4. The ranks agree on success with an `MPI_Allreduce`.
+  
+  Idle ranks sleep instead of spinning in MPI.
+- **Results:** objects come back as JSON metadata. Meshes come back as binary `T8GM` payloads (deduplicated points, VTK corner order, per-cell fields), gathered on rank 0 (`src/worker/t8gui_extract.cxx`).
+- **Element ids** are global SFC positions, so selections and replays don't depend on the number of processes. Keep it that way: results must be identical on 1, 2 and more ranks.
+- **Frontend** (`frontend/src/lib/`):
+  - `api/`: HTTP client, SSE, payload decoder
+  - `state/`: the store
+  - `viewer/`: three.js, mesh Web Worker, coloring, picking
+  - `ui/`: components and dialogs
+
+## Architectural Principles
+
+**"As simple as possible, but not simpler"**
+
+- **KISS + DRY + YAGNI + Occam's Razor**: each new entity must justify its existence, each part of the code has one specified job
+- **Prior-art first**: look for existing solutions first (in t8gui and in t8code's API), then write our own
+- **Documentation = part of code**: decisions are recorded in code and comments; documentation is NOT a changelog
+- **No premature optimization**: profile before optimizing (valgrind/callgrind works for the worker)
+- **100% certainty**: evaluate cascading effects before changes
+
+## Code Quality Standards
+
+**All code checks are mandatory - code must be CLEAN!**
+No errors. No formatting issues. No compiler warnings. No svelte-check warnings.
+
+### C++ (server, worker, common)
+
+- **Formatting:** t8code's `.clang-format`, applied with clang-format 17.
+- **Naming:**
+  - `snake_case`, with a `t8gui_` prefix on names visible outside a file; file-local helpers go in an anonymous namespace.
+  - `struct` for plain data, `class` only for types with private state. `enum class` for enumerations.
+  - Headers use `#pragma once` (unlike t8code).
+- **Error handling:**
+  - No exceptions: functions return a status plus an error string.
+  - JSON is parsed without exceptions, and rank 0 validates command arguments before they are used.
+- **Types:** const-correctness throughout, and natural types (`size_t` for counts and lengths).
+- **Collectives:** every rank must reach the same collective t8code and MPI calls in the same order. Validate anything that could fail on only some ranks before the broadcast.
+- **Ownership:**
+  - `sc_finalize` aborts on leaks, so release every t8code object.
+  - Forests take ownership of the cmesh and scheme references, and of a source forest passed to `t8_forest_set_*`, so `ref` them before passing.
+
+### Frontend
+
+- **Svelte and types:** Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`) and strict TypeScript. `npm run check` fails on warnings.
+- **Colors:** only through the CSS tokens in `src/app.css`, and every change must work in the light and the dark theme. The categorical palette and colormaps live in `lib/viewer/colormaps.ts`.
+- **Heavy work:** topology and per-cell computations for large meshes belong in the mesh Web Worker or on the GPU, not on the main thread.
+- **Offline:** no external network resources (CDNs, web fonts); t8gui must work offline.
+
+## Verification Checkpoints
+
+**Stop and check** at these moments:
+
+- After implementing a complete function or feature
+- Before starting a new module
+- Before declaring "done"
+
+Run from the repository root (Node.js ≥ 22.12 must be on the `PATH`):
+
+```bash
+cmake --build build
+ctest --test-dir build --output-on-failure
+cd frontend && npm run check && npm test
+```
+
+- **`ctest` runs:**
+  - the protocol test
+  - the worker on 1, 2 and 4 ranks (`test/scripts/basic.json` against `basic_expected.json`)
+  - the server API (`test/integration/test_api.py`)
+  - the whole application in a headless browser (`frontend/e2e/`, Playwright; skipped without its Chromium)
+- **New worker behavior** gets requests in `basic.json` or checks in `test_api.py`.
+- **UI changes:** take screenshots with Playwright in both themes and look at them.
+
+> Why: this prevents error accumulation and keeps the results independent of the number of MPI processes.
+
+## Coding Standards
+
+### Forbidden:
+
+- **NO workarounds for t8code bugs** (see above)
+- **NO new compiler or svelte-check warnings**
+- **NO code duplication** - reuse the existing helpers in `src/worker`, `src/server` and `frontend/src/lib`
+- **NO ignoring errors** - every failure reaches the user as an error message
+- **NO TODOs** left in final code
+- **NO unformatted code**
+
+### Mandatory rules:
+
+- Match the conventions of the surrounding code and file
+- Early returns to reduce nesting
+- Explicit error handling consistent with neighboring code
+- Comments explain why, and document non-obvious variables; `/** … */` docstrings on declarations, as in t8code
+- Prefer the simplest portable standard C++ solution over compiler-specific code
+- Never mangle several pieces of information into one odd datatype; give each its own documented field
+
+## Problem Solving
+
+When stuck or confused:
+
+1. **Stop** - Don't overcomplicate the solution
+2. **Step back** - Re-read the requirements and this file
+3. **Simplify** - Simple solution is usually better
+4. **Ask** - "I see two approaches: [A] vs [B]. Which aligns better with project standards?"
+
+## Development Commands
+
+- **Configure:** `cmake -S . -B build -G Ninja`. Release is the default; keep it, because a Debug t8code is about ten times slower (the status bar warns about it).
+- **Run:** `./build/src/server/t8gui --data-dir <dir>`, then open the printed link.
+- **Frontend with hot reload:** `./build/src/server/t8gui --token dev --port 8080`, then `cd frontend && T8GUI_TOKEN=dev npm run dev`.
+- **Worker without the server:**
+  - `build/src/worker/t8gui-worker --script <commands.json>` prints one `T8GUI_REPLY` line per command.
+  - `mpiexec -n 2 build/src/worker/t8gui-worker --selftest <file.msh> <dim> <level>`
+- **Format:** `clang-format -i <files>`, version 17.
+- **Build variants:** OpenCASCADE or VTK, an installed t8code, or choosing the MPI; see `INSTALL.md`.
+
+### Installing tools and packages
+
+**NEVER install packages into the base conda environment or the system.**
+Do not run `pip install`, `conda install -n base`, `apt install`, or similar against base/system.
+
+- **Missing tool:** create a dedicated conda env for it: `conda create -y -n <purpose> -c conda-forge <packages>`. Then call the binaries via `conda run -n <purpose> <tool>` or by their absolute path inside the env.
+- **Reuse first:** check `conda env list` and reuse an env that already fits.
+- **Base env:** leave it exactly as it was found. If something did land there, uninstall it.
+
+> Why: the base env is the user's daily driver. Polluting it with ad-hoc dependencies risks breaking unrelated work and is hard to undo cleanly.
+
+### Gotchas
+
+- **WSL:** connecting to a closed localhost port can hang instead of failing, so tests wait for the server's start banner instead of probing ports.
+- **Stopping test servers:** use the PID or `pkill -x`, never `pkill -f`; it matches the calling shell too.
+- **MPI detection:** `CMAKE_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` in the environment can make CMake pick another MPI's library. Check the `Found MPI_C:` line of the configure output.
+- **Fixed port:** the Playwright test uses port 18230, so don't run two test suites at the same time.
+
+---
+
+# Important Instructions Reminders
+
+Do what has been asked; nothing more, nothing less.
+NEVER create files unless they're absolutely necessary for achieving your goal.
+ALWAYS prefer editing an existing file to creating a new one.
+NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
+NEVER work around t8code bugs in t8gui.
