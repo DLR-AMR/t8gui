@@ -1,6 +1,12 @@
 <script lang="ts">
-  import { Eye, EyeOff, GitFork, Box, Pencil, Trash2, LoaderCircle, Zap } from '@lucide/svelte';
+  import { Eye, EyeOff, Box, Pencil, Trash2, LoaderCircle } from '@lucide/svelte';
+  import ActionIcon from './ActionIcon.svelte';
   import { app } from '../state/app.svelte';
+
+  /** Forests show the operation that created them. */
+  function forestIcon(cmd: string) {
+    return cmd === 'forest.adapt' ? 'adapt' : cmd === 'forest.balance' ? 'balance' : cmd === 'forest.partition' ? 'partition' : 'forest';
+  }
   import type { PipelineObject } from '../api/types';
 
   interface Row {
@@ -95,7 +101,7 @@
           {#if app.loadingMeshes[object.id]}<LoaderCircle size={15} class="spin" />{:else if app.visibility[object.id]}<Eye size={15} />{:else}<EyeOff size={15} />{/if}
         </button>
         <span class="kind" title={object.kind === 'cmesh' ? 'Coarse mesh' : 'Forest'}>
-          {#if object.kind === 'cmesh'}<Box size={14} />{:else if object.source.cmd === 'forest.adapt'}<Zap size={14} />{:else}<GitFork size={14} />{/if}
+          {#if object.kind === 'cmesh'}<Box size={14} />{:else}<ActionIcon size={14} name={forestIcon(object.source.cmd)} />{/if}
         </span>
         {#if renaming === object.id}
           <!-- svelte-ignore a11y_autofocus -->

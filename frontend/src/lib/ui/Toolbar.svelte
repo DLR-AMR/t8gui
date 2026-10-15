@@ -4,9 +4,7 @@
     Camera,
     Download,
     FolderOpen,
-    GitFork,
     Info,
-    Layers,
     Maximize,
     Monitor,
     Moon,
@@ -16,14 +14,13 @@
     Rotate3d,
     Shapes,
     Save,
-    Split,
     SquareDashedMousePointer,
     SquareTerminal,
     Sun,
-    Zap,
     ZoomIn,
   } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
+  import ActionIcon from './ActionIcon.svelte';
   import { fieldOptions } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
   import type { Representation } from '../viewer/display';
@@ -108,16 +105,16 @@
 
   <div class="group" aria-label="Filters">
     <button class="icon-btn" disabled={!canForest} onclick={() => app.openDialog('forest', { cmesh: active?.id })} title="New forest from the cmesh">
-      <GitFork size={16} />
+      <ActionIcon name="forest" />
     </button>
     <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} title="Adapt the forest">
-      <Zap size={16} />
+      <ActionIcon name="adapt" />
     </button>
     <button class="icon-btn" disabled={!isForest || (app.session?.np ?? 1) < 2} onclick={() => quickFilter('forest.partition')} title="Repartition the forest">
-      <Split size={16} />
+      <ActionIcon name="partition" />
     </button>
     <button class="icon-btn" disabled={!isForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">
-      <Layers size={16} />
+      <ActionIcon name="balance" />
     </button>
   </div>
 
