@@ -63,9 +63,10 @@ class t8gui_files {
   bool
   gmsh_convert (const std::string &input, bool first_order, std::string &output, std::string &error);
 
-  /** Mesh a geometry file (.geo, .step, .brep, ...) with gmsh into ASCII MSH 4.1. */
+  /** Mesh a geometry file (.geo, .step, .brep, ...) with gmsh into ASCII MSH 4.1. With \a with_cad the nodes get
+   * parametric coordinates and the model is saved as a .brep next to the mesh, for t8code's CAD geometry. */
   bool
-  gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, std::string &output,
+  gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, bool with_cad, std::string &output,
              std::string &error);
 
   /** gmsh version string, empty if gmsh is not available. */

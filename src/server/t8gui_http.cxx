@@ -178,19 +178,42 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
         return false;
       }
       const int dim = args.value ("dim", 3);
+      /* CAD files keep their geometry if t8code can use it: curved boundaries instead of straight edges. */
+      const std::string extension = fs::path (path).extension ().string ();
+      const bool cad_file = extension == ".brep" || extension == ".step" || extension == ".stp" || extension == ".iges"
+                            || extension == ".igs";
+      const bool occ = app.session->status ().value ("capabilities", json::object ()).value ("occ", false);
+      const bool use_cad = args.value ("use_cad", cad_file && occ);
+      if (use_cad && !(cad_file && occ)) {
+        error = occ ? "CAD geometry can only be kept for .brep, .step and .iges files"
+                    : "CAD geometry needs a t8code built with OpenCASCADE";
+        return false;
+      }
       std::string meshed;
-      if (!app.files->gmsh_mesh (path, dim, args.value ("mesh_size", 0.0), args.value ("recombine", false), meshed,
-                                 error)) {
+      if (!app.files->gmsh_mesh (path, dim, args.value ("mesh_size", 0.0), args.value ("recombine", false), use_cad,
+                                 meshed, error)) {
         return false;
       }
       request["cmd"] = "cmesh.msh";
-      args = { { "path", meshed }, { "dim", dim }, { "name", args["name"] } };
+      args = { { "path", meshed }, { "dim", dim }, { "name", args["name"] }, { "use_cad", use_cad } };
       return true;
     }
     /* cmesh.msh: convert anything t8code cannot read directly. */
     const json sniff = app.files->sniff (path);
     if (!args.contains ("dim")) {
       args["dim"] = sniff.value ("suggested_dim", 3);
+    }
+    if (args.value ("use_cad", false)) {
+      /* Converting would lose the parametric coordinates, and the .brep would not be next to the result. */
+      if (!sniff.value ("readable", false)) {
+        error = "CAD geometry needs a file that t8code reads directly (ASCII MSH 4.1, first-order elements); save it "
+                "from gmsh with Mesh.MshFileVersion = 4.1, Mesh.Binary = 0 and Mesh.SaveParametric = 1";
+        return false;
+      }
+      if (!sniff.value ("msh", json::object ()).value ("parametric", false)) {
+        error = "CAD geometry needs parametric node coordinates; save the mesh from gmsh with Mesh.SaveParametric = 1";
+        return false;
+      }
     }
     if (!sniff.value ("readable", false)) {
       if (!sniff.value ("needs_conversion", false)) {

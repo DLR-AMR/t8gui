@@ -86,7 +86,24 @@ sniff_msh (std::istream &in, const std::string &version, nlohmann::json &msh)
 {
   std::map<int, long long> types;
   std::string line;
+  bool parametric = false;
   while (std::getline (in, line)) {
+    if (line.rfind ("$Nodes", 0) == 0 && version.rfind ("4", 0) == 0) {
+      /* Entity blocks "dim tag parametric count", each followed by count tags and count coordinate lines. Gmsh
+       * writes parametric coordinates with Mesh.SaveParametric = 1; t8code's CAD geometry needs them. */
+      long long num_blocks = 0, num_nodes = 0, min_tag = 0, max_tag = 0;
+      in >> num_blocks >> num_nodes >> min_tag >> max_tag;
+      std::getline (in, line);
+      for (long long b = 0; b < num_blocks && in; ++b) {
+        long long entity_dim = 0, entity_tag = 0, block_parametric = 0, count = 0;
+        in >> entity_dim >> entity_tag >> block_parametric >> count;
+        std::getline (in, line);
+        parametric = parametric || (entity_dim > 0 && block_parametric != 0);
+        for (long long n = 0; n < 2 * count && std::getline (in, line); ++n) {
+        }
+      }
+      continue;
+    }
     if (line.rfind ("$Elements", 0) != 0) {
       continue;
     }
@@ -147,6 +164,7 @@ sniff_msh (std::istream &in, const std::string &version, nlohmann::json &msh)
   msh["max_dim"] = max_dim;
   msh["unsupported_types"] = unsupported;
   msh["higher_order"] = higher_order;
+  msh["parametric"] = parametric;
 }
 
 }  // namespace
@@ -424,8 +442,8 @@ t8gui_files::gmsh_convert (const std::string &input, bool first_order, std::stri
 }
 
 bool
-t8gui_files::gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, std::string &output,
-                        std::string &error)
+t8gui_files::gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, bool with_cad,
+                        std::string &output, std::string &error)
 {
   if (gmsh_path.empty ()) {
     error = "gmsh is not available (install it or pass --gmsh)";
@@ -453,8 +471,15 @@ t8gui_files::gmsh_mesh (const std::string &input, int dim, double mesh_size, boo
         script << "Mesh.SubdivisionAlgorithm = 2;\n";
       }
     }
+    if (with_cad) {
+      script << "Mesh.SaveParametric = 1;\n";
+    }
     script << "Mesh " << dim << ";\nSetOrder 1;\n";
     script << "Save \"" << output << "\";\n";
+    if (with_cad) {
+      /* Saved from the same model, so the entity tags of the mesh and the .brep match. */
+      script << "Save \"" << fs::path (output).replace_extension (".brep").string () << "\";\n";
+    }
   }
   events.log ("server", "Meshing " + input + " with gmsh (dimension " + std::to_string (dim) + ")");
   std::string log;

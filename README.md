@@ -16,6 +16,10 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
 - **Sources:**
   - Gmsh files. t8code itself reads ASCII MSH 4.1; older, binary and higher-order files are converted with gmsh automatically.
   - Geometry files (`.geo`, `.step`, `.brep`, …), meshed with gmsh.
+  - Curved geometry from CAD, if t8code was built with OpenCASCADE (`T8GUI_T8CODE_ENABLE_OCC`, see [INSTALL.md](INSTALL.md)): refined elements then follow the CAD surfaces. Two ways in:
+    - Open a `.brep`, `.step` or `.iges` file. gmsh meshes it and the CAD geometry is kept.
+    - Open a `.msh` file with the `.brep` of the same name next to it, or drop both files. The mesh must be ASCII MSH 4.1 with parametric node coordinates (gmsh: `Mesh.SaveParametric = 1`). Without them t8code would silently use straight elements, so t8gui refuses the file.
+    - Elements are drawn with straight edges between their corners.
   - All 33 t8code example cmeshes, with parameter forms.
   - The p4est/p8est built-in connectivities.
   - VTK files, if t8code was built with VTK.

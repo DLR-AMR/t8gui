@@ -18,11 +18,22 @@
 
   // Options
   let dim = $state(3);
-  let useCad = $state(false);
+  let useCad = $state(true);
   let meshSize = $state(0);
   let recombine = $state(false);
   let trustScript = $state(false);
 
+  // Curved geometry from CAD: t8code needs OpenCASCADE, and for .msh files a matching .brep and parametric nodes.
+  const occ = $derived(!!app.sources?.capabilities.occ);
+  const cadFile = $derived(!!selected && /\.(brep|step|stp|iges|igs)$/i.test(selected));
+  const mshCadProblem = $derived.by(() => {
+    if (!sniff || sniff.format !== 'msh') return '';
+    if (!occ) return 'Needs a t8code built with OpenCASCADE: configure t8gui with T8GUI_T8CODE_ENABLE_OCC=ON (see INSTALL.md).';
+    if (!sniff.brep) return `Put ${selected?.split('/').pop()?.replace(/\.msh$/i, '')}.brep next to this file, or drop both files here.`;
+    if (!sniff.readable) return 'Only for ASCII MSH 4.1 files with first-order elements: converting would lose the CAD data.';
+    if (!sniff.msh?.parametric) return 'The nodes have no parametric coordinates: save the mesh from gmsh with Mesh.SaveParametric = 1.';
+    return '';
+  });
   const meshExtensions = ['.msh', '.geo', '.step', '.stp', '.brep', '.iges', '.igs', '.stl', '.vtu', '.vtp', '.pvtu', '.pvtp'];
   const visibleEntries = $derived(
     (listing?.entries ?? []).filter((e) => showAll || e.type === 'dir' || meshExtensions.some((x) => e.name.toLowerCase().endsWith(x))),
@@ -86,9 +97,16 @@
     if (!sniff || !selected) return;
     opening = true;
     let result: unknown = null;
-    if (sniff.format === 'msh') result = await app.run('cmesh.msh', { path: selected, dim, use_cad: useCad });
+    if (sniff.format === 'msh') result = await app.run('cmesh.msh', { path: selected, dim, use_cad: useCad && !mshCadProblem });
     else if (sniff.format === 'geometry')
-      result = await app.run('cmesh.geometry', { path: selected, dim, mesh_size: meshSize, recombine, trust_script: trustScript });
+      result = await app.run('cmesh.geometry', {
+        path: selected,
+        dim,
+        mesh_size: meshSize,
+        recombine,
+        trust_script: trustScript,
+        ...(cadFile ? { use_cad: occ && useCad } : {}),
+      });
     else if (sniff.format === 'vtk') result = await app.run('cmesh.vtk', { path: selected });
     opening = false;
     if (result) app.dialog = null;
@@ -192,9 +210,11 @@
               {#each [1, 2, 3] as d (d)}<option value={d} disabled={!!sniff.msh.elements_per_dim && sniff.msh.elements_per_dim[d] === 0}>{d}D elements</option>{/each}
             </select>
           </label>
-          {#if sniff.brep && app.sources?.capabilities.occ}
-            <label class="field"><span>CAD geometry</span><span><input type="checkbox" bind:checked={useCad} /> use the .brep</span></label>
-          {/if}
+          <label class="field">
+            <span>CAD geometry</span>
+            <span><input type="checkbox" checked={useCad && !mshCadProblem} disabled={!!mshCadProblem} onchange={(e) => (useCad = e.currentTarget.checked)} /> curved, from the .brep</span>
+          </label>
+          <p class="muted note">{mshCadProblem || 'Refined elements follow the CAD surfaces; elements are drawn with straight edges.'}</p>
         {:else if sniff.format === 'geometry'}
           <p>Geometry file: it will be meshed with gmsh{sniff.gmsh ? '' : ' (not available)'}.</p>
           <label class="field">
@@ -203,6 +223,15 @@
           </label>
           <label class="field"><span>Element size</span><input type="number" min="0" step="any" bind:value={meshSize} placeholder="automatic" /></label>
           <label class="field"><span>Quads/hexes</span><span><input type="checkbox" bind:checked={recombine} /> recombine</span></label>
+          {#if cadFile}
+            <label class="field">
+              <span>CAD geometry</span>
+              <span><input type="checkbox" checked={occ && useCad} disabled={!occ} onchange={(e) => (useCad = e.currentTarget.checked)} /> keep it (curved)</span>
+            </label>
+            <p class="muted note">
+              {occ ? 'Refined elements follow the CAD surfaces; elements are drawn with straight edges.' : 'Needs a t8code built with OpenCASCADE: configure t8gui with T8GUI_T8CODE_ENABLE_OCC=ON (see INSTALL.md).'}
+            </p>
+          {/if}
           {#if sniff.script}
             <label class="trust"><input type="checkbox" bind:checked={trustScript} /> I trust this .geo script (gmsh executes it, including any system calls).</label>
           {/if}
@@ -362,6 +391,10 @@
   }
   .details :global(label.field) {
     grid-template-columns: 90px 1fr;
+  }
+  .note {
+    margin: 0 0 8px;
+    font-size: 12px;
   }
   .ok {
     color: var(--ok);

@@ -147,6 +147,8 @@ export interface Sniff {
     types?: Record<string, number>;
     unsupported_types?: number[];
     higher_order?: boolean;
+    /** Nodes carry parametric coordinates (Mesh.SaveParametric = 1), which t8code's CAD geometry needs. */
+    parametric?: boolean;
   };
 }
 
