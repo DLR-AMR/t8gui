@@ -36,7 +36,7 @@ Tested with only the distributions' own packages, except Node.js on Ubuntu 22.04
 | Debian 13, CI | GCC 14.2 | 3.31 | MPICH 4.2 | 20 | 4.13 |
 | Ubuntu 22.04 | GCC 11.4 | 3.22 | MPICH 4.0, Open MPI 4.1 | 22 from nodejs.org | 4.8 |
 
-On Ubuntu 22.04, its VTK 9.1 package cannot read t8code's VTK test files; everything else, including OpenCASCADE 7.5, works. The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+On Ubuntu 22.04, everything else works too, including its OpenCASCADE 7.5 package; Ubuntu's VTK package does not, see [VTK and OpenCASCADE](#vtk-and-opencascade). The browser needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 
 **gmsh** is optional:
 - **What t8code reads itself:** ASCII `.msh` files in format 4.1 with first-order elements.
@@ -203,7 +203,8 @@ cmake -S . -B build -G Ninja \
 - **Checking the result:**
   - The configure output prints `Found VTK` and `Found OpenCASCADE`.
   - In the GUI, VTK files become readable and the CAD option in the Open dialog can be switched on.
-- **Tested** with VTK 9.2.6 and OpenCASCADE 7.7.0, both built from source. The Ubuntu packages (VTK 9.1, OpenCASCADE 7.6) are not tested.
+- **Tested** with VTK 9.2.6 and OpenCASCADE 7.7.0, both built from source, and with Ubuntu 22.04's OpenCASCADE 7.5 package.
+- **Ubuntu's VTK package** (9.1, in 22.04 and 24.04) cannot read most VTK files: those that keep their data in an appended block (`<AppendedData>`), as VTK and ParaView write by default, once the file is larger than about 10 kB. VTK's reader stops the XML library expat right before that block and reads it itself. A security fix in Ubuntu's expat (CVE-2023-52425) makes expat read ahead, past the start of the block, so the reader fails and finds no cells. Files with the data inside the XML elements (VTK's "binary" or "ascii" mode) are read. A VTK built from source uses its own copy of expat by default and reads all files.
 
 ## Remote machines and clusters
 
