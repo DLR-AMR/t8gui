@@ -11,6 +11,8 @@ add_executable (t8gui
 target_link_libraries (t8gui PRIVATE t8gui_common httplib::httplib nlohmann_json::nlohmann_json Threads::Threads
                                      t8gui_warnings)
 target_compile_definitions (t8gui PRIVATE T8GUI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+# The server is the executable users start, so it goes directly into the build directory, not into build/src/server.
+set_target_properties (t8gui PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
 # The git revision the server was built from, for crash reports (see cmake/T8guiRevision.cmake).
 find_package (Git QUIET)

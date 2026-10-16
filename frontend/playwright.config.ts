@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 // End-to-end test against the real server. T8GUI_SERVER points to the t8gui executable (set by ctest).
-const server = process.env.T8GUI_SERVER ?? '../build/src/server/t8gui';
+const server = process.env.T8GUI_SERVER ?? '../build/t8gui';
 const port = Number(process.env.T8GUI_E2E_PORT ?? 18230);
 
 export default defineConfig({
