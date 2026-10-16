@@ -1,0 +1,43 @@
+name: Tag release
+
+# A t8gui release is a t8code update. When such a pull request (branch claude/t8code-*) is merged, the merge commit is
+# tagged v<t8gui version>-<rolling part of the t8code tag>, for example v0.1.0-26.10 for t8code v4.0.0-26.10.
+# Run manually, it tags the selected branch instead, which is how the first tag is created.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'claude/t8code-'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+
+      - name: Create tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^project *(t8gui VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          t8code_tag=$(sed -n 's/^set *(T8GUI_T8CODE_GIT_TAG "\([^"]*\)".*/\1/p' cmake/T8guiDependencies.cmake)
+          if [ -z "$version" ] || [ -z "$t8code_tag" ]; then
+            echo "::error::Could not read the t8gui version or the t8code tag."
+            exit 1
+          fi
+          tag="v${version}-${t8code_tag##*-}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "Tag ${tag} already exists."
+            exit 0
+          fi
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${tag}" -f sha="$(git rev-parse HEAD)"
+          echo "Created ${tag} for t8code ${t8code_tag}."
