@@ -68,12 +68,7 @@ cmake --build build
 cmake --install build --prefix ~/.local     # optional
 ```
 
-[INSTALL.md](INSTALL.md) covers:
-- requirements per distribution
-- installing
-- build options
-- clusters
-- troubleshooting
+[INSTALL.md](INSTALL.md) is a step-by-step guide for Ubuntu 24.04 and 22.04, with the packages to install, the optional OpenCASCADE and VTK support, and troubleshooting.
 
 ## Running
 

@@ -6,7 +6,7 @@
 function (t8gui_frontend_error problem)
   unset (T8GUI_NPM CACHE)
   message (FATAL_ERROR "t8gui: ${problem}. The web interface needs Node.js >= 18 with npm. Either\n"
-                       "  - install it (see \"Node.js\" under Requirements in INSTALL.md) and configure again,\n"
+                       "  - install it (see \"Node.js\" in INSTALL.md) and configure again,\n"
                        "  - pass the npm of a Node.js >= 18: -DT8GUI_NPM=<path to npm>, or\n"
                        "  - configure with -DT8GUI_BUILD_FRONTEND=OFF to build t8gui without its web interface.")
 endfunction ()

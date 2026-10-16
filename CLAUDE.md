@@ -39,7 +39,7 @@ t8gui is also a test bench for t8code. Sometimes t8code aborts, gives wrong resu
 | Tests | CTest; Python worker and API tests; Playwright browser test; vitest and svelte-check for the frontend |
 | Optional | gmsh (file conversion and meshing), VTK and OpenCASCADE inside t8code |
 
-MPICH is the preferred MPI; Open MPI works too. Build options, MPI selection and dependencies are documented in `INSTALL.md`.
+MPICH is the preferred MPI; Open MPI works too. `INSTALL.md` is the build guide for users on Ubuntu; the CMake options are documented in `CMakeLists.txt` and `cmake/T8guiDependencies.cmake`.
 
 ## Architecture
 
@@ -174,7 +174,7 @@ When stuck or confused:
   - Reproduce with the worker command given there (`t8gui-worker --script replay.json`, run in the report directory).
   - If that commit is not `HEAD`, check whether later changes matter.
 - **Format:** `clang-format -i <files>`, version 17.
-- **Build variants:** OpenCASCADE or VTK, an installed t8code, or choosing the MPI; see `INSTALL.md`.
+- **Build variants:** OpenCASCADE or VTK (see `INSTALL.md`), or an installed t8code (`-DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<prefix>/cmake`).
 
 ### Installing tools and packages
 
