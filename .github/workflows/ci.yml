@@ -3,6 +3,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Started by the tag-release workflow for a new release tag: tags created with the Actions token do not trigger push events.
+  workflow_dispatch:
 
 jobs:
   # MPICH, the preferred MPI. In Debian, because the mpich package of Ubuntu 24.04 cannot start parallel jobs: it is

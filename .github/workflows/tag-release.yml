@@ -3,6 +3,7 @@ name: Tag release
 # A t8gui release is a t8code update. When such a pull request (branch claude/t8code-*) is merged, the merge commit is
 # tagged v<t8gui version>-<rolling part of the t8code tag>, for example v0.1.0-26.10 for t8code v4.0.0-26.10.
 # Run manually, it tags the selected branch instead, which is how the first tag is created.
+# Tags created with the Actions token do not trigger the CI by themselves, so it is started here for the new tag.
 
 on:
   pull_request:
@@ -12,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   tag:
@@ -41,3 +43,4 @@ jobs:
           fi
           gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${tag}" -f sha="$(git rev-parse HEAD)"
           echo "Created ${tag} for t8code ${t8code_tag}."
+          gh workflow run ci.yml --repo "${GITHUB_REPOSITORY}" --ref "${tag}"
