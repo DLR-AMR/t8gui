@@ -66,7 +66,7 @@ cmake --install build --prefix ~/.local
 ~/.local/bin/t8gui --data-dir ~/meshes
 ```
 
-Without installing, run `./build/src/server/t8gui --data-dir ~/meshes` instead.
+Without installing, run `./build/t8gui --data-dir ~/meshes` instead.
 
 t8gui prints a link. Open it in your browser. The browser then asks how many MPI processes t8code should use. Under WSL2, open the link in a browser on Windows.
 

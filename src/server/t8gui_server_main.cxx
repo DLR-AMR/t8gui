@@ -246,7 +246,7 @@ main (int argc, char **argv)
   /* Locate the worker and the web UI next to the executable (installed or in the build tree). */
   const fs::path exe_dir = executable_directory ();
   if (config.worker.empty ()) {
-    config.worker = first_existing ({ exe_dir / "t8gui-worker", exe_dir / ".." / "worker" / "t8gui-worker" }, false);
+    config.worker = first_existing ({ exe_dir / "t8gui-worker", exe_dir / "src" / "worker" / "t8gui-worker" }, false);
   }
   if (config.worker.empty () || !fs::is_regular_file (config.worker)) {
     std::fprintf (stderr, "t8gui: cannot find the t8gui-worker executable (use --worker)\n");

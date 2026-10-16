@@ -73,7 +73,7 @@ cmake --install build --prefix ~/.local     # optional
 ## Running
 
 ```sh
-./build/src/server/t8gui --data-dir ~/meshes
+./build/t8gui --data-dir ~/meshes
 ```
 
 **What happens on start:**
@@ -115,7 +115,7 @@ To report a bug, open an issue and attach `report.md`, or the zipped directory i
 ## Development
 
 ```sh
-./build/src/server/t8gui --token dev --port 8080      # terminal 1
+./build/t8gui --token dev --port 8080      # terminal 1
 cd frontend && T8GUI_TOKEN=dev npm run dev            # terminal 2, then open http://localhost:5173
 npm run check && npm test                             # type check and unit tests
 npx playwright install chromium && npm run e2e        # browser test against the real server (also run by ctest)
