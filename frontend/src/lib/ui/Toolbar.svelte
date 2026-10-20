@@ -87,15 +87,15 @@
       <rect width="32" height="32" rx="7" fill="var(--accent)" />
       <path d="M6 6h20v20H6zM16 6v20M6 16h20M11 6v10M6 11h10" fill="none" stroke="#fff" stroke-width="1.6" />
     </svg>
-    <span>t8gui</span>
+    <span class="label">t8gui</span>
   </div>
 
   <div class="group">
-    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('open')} title="Open a mesh file (Ctrl+O)">
-      <FolderOpen size={16} /> Open
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('open')} title="Open a mesh file (Ctrl+O)" aria-label="Open">
+      <FolderOpen size={16} /> <span class="label">Open</span>
     </button>
-    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} title="Create a cmesh from t8code's examples">
-      <Shapes size={16} /> Examples
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} title="Create a cmesh from t8code's examples" aria-label="Examples">
+      <Shapes size={16} /> <span class="label">Examples</span>
     </button>
     <button class="icon-btn" disabled={!app.running || app.objects.length === 0} onclick={() => app.saveState()} title="Save the pipeline and display settings">
       <Save size={16} />
@@ -142,14 +142,16 @@
   </div>
 
   <div class="group display" aria-label="Display of the active object">
-    <select disabled={!display} value={display?.representation ?? 'surface-edges'} onchange={setRepresentation} title="Representation">
+    <select class="representation" disabled={!display} value={display?.representation ?? 'surface-edges'} onchange={setRepresentation} title="Representation">
       {#each representations as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
     </select>
-    <select disabled={!display || fields.length === 0} value={display?.coloring.field ?? 'solid'} onchange={setField} title="Color by">
-      {#each fields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
-    </select>
+    {#if display && fields.length > 0}
+      <select class="field" value={display.coloring.field} onchange={setField} title="Color by">
+        {#each fields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+      </select>
+    {/if}
     {#if fieldKind === 'continuous' || fieldKind === 'ordinal'}
-      <select value={display?.coloring.colormap} onchange={setColormap} title="Color map">
+      <select class="colormap" value={display?.coloring.colormap} onchange={setColormap} title="Color map">
         {#each COLORMAPS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
       </select>
     {/if}
@@ -195,8 +197,7 @@
     padding: 0 8px;
     border-bottom: 1px solid var(--border);
     background: var(--panel);
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: hidden;
   }
   .brand {
     display: flex;
@@ -211,10 +212,17 @@
     align-items: center;
     gap: 2px;
     padding: 0 6px;
+    flex-shrink: 0;
     border-left: 1px solid var(--border);
   }
-  .display select {
-    max-width: 190px;
+  .representation {
+    width: 160px;
+  }
+  .field {
+    width: 160px;
+  }
+  .colormap {
+    width: 110px;
   }
   .display {
     gap: 6px;
@@ -223,6 +231,33 @@
     width: 28px;
     font-size: var(--fs-xs);
     font-weight: var(--fw-strong);
+  }
+  /* Narrow windows: the six axis views stay on the keys 1-6, so their buttons go first. */
+  @media (max-width: 1500px) {
+    .view {
+      display: none;
+    }
+  }
+  /* Narrower still: icons without their words (the tooltips keep them), and narrower selects. */
+  @media (max-width: 1300px) {
+    .label {
+      display: none;
+    }
+    .representation {
+      width: 130px;
+    }
+    .field {
+      width: 120px;
+    }
+    .colormap {
+      width: 90px;
+    }
+    .group {
+      padding: 0 3px;
+    }
+    .btn.ghost {
+      padding: 0 6px;
+    }
   }
   .spacer {
     flex: 1;
