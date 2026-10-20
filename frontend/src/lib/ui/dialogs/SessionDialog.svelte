@@ -7,7 +7,8 @@
   const server = $derived(app.status?.server);
   const session = $derived(app.session);
   const maxNp = $derived(server?.max_np ?? 1);
-  let np = $state(app.lastNp());
+  /** A running session offers its own number of processes, so restarting does not change it unasked. */
+  let np = $state(app.session?.state === 'running' ? app.session.np : app.lastNp());
   let starting = $state(false);
   const presets = $derived([1, 2, 4, 8, 16].filter((p) => p <= maxNp));
   const running = $derived(session?.state === 'running');

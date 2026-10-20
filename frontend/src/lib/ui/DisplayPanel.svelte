@@ -93,7 +93,7 @@
           <input type="number" value={display.coloring.range[0]} onchange={(e) => update((d) => (d.coloring.range = [numberValue(e), d.coloring.range![1]]))} />
           <input type="number" value={display.coloring.range[1]} onchange={(e) => update((d) => (d.coloring.range = [d.coloring.range![0], numberValue(e)]))} />
         {:else}
-          <span class="muted">auto{#if dataRange} ({format(dataRange[0])} – {format(dataRange[1])}){/if}</span>
+          <span class="muted">auto{#if dataRange}{' '}({format(dataRange[0])} – {format(dataRange[1])}){/if}</span>
         {/if}
       </span>
     </label>

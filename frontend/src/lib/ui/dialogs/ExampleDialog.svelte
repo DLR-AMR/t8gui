@@ -119,6 +119,7 @@
     overflow-y: auto;
   }
   .list input {
+    flex: none;
     margin-bottom: 6px;
   }
   h4 {

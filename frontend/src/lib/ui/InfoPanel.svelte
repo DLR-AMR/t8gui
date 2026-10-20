@@ -38,11 +38,11 @@
 
 <dl class="facts">
   <dt>Kind</dt>
-  <dd>{object.kind === 'cmesh' ? 'Coarse mesh' : 'Forest'}{#if object.kind === 'forest'} · {info.scheme} scheme{/if}</dd>
+  <dd>{object.kind === 'cmesh' ? 'Coarse mesh' : 'Forest'}{#if object.kind === 'forest'}{' '}· {info.scheme} scheme{/if}</dd>
   <dt>Dimension</dt>
   <dd>{info.dim}D</dd>
   <dt>Trees</dt>
-  <dd class="num">{fmt(info.num_trees)}{#if object.kind === 'cmesh'} · {info.partitioned ? 'partitioned' : 'replicated'}{/if}</dd>
+  <dd class="num">{fmt(info.num_trees)}{#if object.kind === 'cmesh'}{' '}· {info.partitioned ? 'partitioned' : 'replicated'}{/if}</dd>
   {#if object.kind === 'forest'}
     <dt>Elements</dt>
     <dd class="num">{fmt(info.num_elements)}</dd>
@@ -51,8 +51,8 @@
     <dt>Properties</dt>
     <dd>
       {info.balanced ? '2:1 balanced' : 'not known to be balanced'}{info.ghosts ? ' · face ghosts' : ''}
-      {#if info.subelements} · subelements{/if}
-      {#if info.conforming === true} · conforming{:else if info.conforming === false} · hanging nodes{/if}
+      {#if info.subelements}{' '}· subelements{/if}
+      {#if info.conforming === true}{' '}· conforming{:else if info.conforming === false}{' '}· hanging nodes{/if}
     </dd>
   {/if}
   {#if mesh}

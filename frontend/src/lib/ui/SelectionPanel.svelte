@@ -79,7 +79,7 @@
   <h3 class="section-title">Hover</h3>
   <div class="hover num">
     {#if hoverInfo}
-      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null} · level {hoverInfo.level}{/if}
+      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}
     {:else}
       <span class="muted">Point at an element.</span>
     {/if}
@@ -123,11 +123,11 @@
         </div>
         <dl>
           <dt>Shape</dt>
-          <dd>{details.shape}{#if details.tree_class !== details.shape} <span class="muted">in a {details.tree_class} tree</span>{/if}</dd>
+          <dd>{details.shape}{#if details.tree_class !== details.shape}{' '}<span class="muted">in a {details.tree_class} tree</span>{/if}</dd>
           <dt>Tree</dt>
-          <dd class="num">{details.tree}{#if details.tree_index !== undefined} <span class="muted">· index {details.tree_index}</span>{/if}</dd>
+          <dd class="num">{details.tree}{#if details.tree_index !== undefined}{' '}<span class="muted">· index {details.tree_index}</span>{/if}</dd>
           <dt>Level</dt>
-          <dd class="num">{details.level}{#if details.child_id !== undefined && details.child_id >= 0} <span class="muted">· child {details.child_id}</span>{/if}</dd>
+          <dd class="num">{details.level}{#if details.child_id !== undefined && details.child_id >= 0}{' '}<span class="muted">· child {details.child_id}</span>{/if}</dd>
           <dt>Rank</dt>
           <dd class="num">{details.rank}</dd>
           <dt>Volume</dt>
@@ -150,7 +150,7 @@
                   <td class="num">
                     {#if face.neighbors.length === 0}<span class="muted">boundary</span>{/if}
                     {#each face.neighbors as n, i (i)}
-                      <button class="link" onclick={() => objectId !== null && app.select(objectId, [n.id], 'replace')}>{n.id}</button>{#if n.ghost}<span class="muted" title="Owned by another rank"> ghost</span>{/if}{i < face.neighbors.length - 1 ? ', ' : ''}
+                      <button class="link" onclick={() => objectId !== null && app.select(objectId, [n.id], 'replace')}>{n.id}</button>{#if n.ghost}{' '}<span class="muted" title="Owned by another rank">ghost</span>{/if}{i < face.neighbors.length - 1 ? ', ' : ''}
                     {/each}
                   </td>
                 </tr>
