@@ -148,6 +148,17 @@ t8gui_session::hello () const
 }
 
 nlohmann::json
+t8gui_session::report_context () const
+{
+  std::lock_guard<std::mutex> lock (state_mutex);
+  return { { "np", np },
+           { "launch", launch_command },
+           { "started_at", started_at },
+           { "hello", hello_reply },
+           { "journal", journal_entries } };
+}
+
+nlohmann::json
 t8gui_session::journal () const
 {
   std::lock_guard<std::mutex> lock (state_mutex);
@@ -564,18 +575,13 @@ t8gui_session::report_loss (const std::string &text, const nlohmann::json &comma
   if (config.on_crash && !(by_user && command.is_null ())) {
     /* The last output (an abort message, a backtrace) may still be in the pipes. */
     wait_for_output (3000);
-    nlohmann::json crash;
+    nlohmann::json crash = report_context ();
+    crash["message"] = text;
+    crash["command"] = command;
+    crash["killed_by_user"] = by_user;
     {
       std::lock_guard<std::mutex> lock (state_mutex);
-      crash = { { "message", text },
-                { "command", command },
-                { "command_started", command.is_null () ? nlohmann::json () : nlohmann::json (busy_since) },
-                { "killed_by_user", by_user },
-                { "np", np },
-                { "launch", launch_command },
-                { "started_at", started_at },
-                { "hello", hello_reply },
-                { "journal", journal_entries } };
+      crash["command_started"] = command.is_null () ? nlohmann::json () : nlohmann::json (busy_since);
     }
     crash_info = config.on_crash (crash);
   }

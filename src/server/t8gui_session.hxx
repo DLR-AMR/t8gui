@@ -54,9 +54,9 @@ struct t8gui_session_config
   std::string log_level = "production";
   int connect_timeout_s = 120;
   /** Called when the worker dies unexpectedly, or is killed while it runs a command (it may have hung), before the
-   * new state is published. Gets the circumstances: {message, command (the request that was running, null if the
-   * worker was idle), command_started, killed_by_user, np, launch (command line), started_at, hello (the worker's
-   * hello reply), journal}. Returns the crash report it wrote and what the worker printed about the crash. */
+   * new state is published. Gets the circumstances: t8gui_session::report_context and {message, command (the request
+   * that was running, null if the worker was idle), command_started, killed_by_user}. Returns the crash report it
+   * wrote and what the worker printed about the crash. */
   std::function<t8gui_crash_info (const nlohmann::json &crash)> on_crash;
 };
 
@@ -111,6 +111,11 @@ class t8gui_session {
   /** The worker's "hello" reply (capabilities, catalogs). */
   nlohmann::json
   hello () const;
+
+  /** What a report needs to know about the worker: {np, launch (command line), started_at, hello (the worker's hello
+   * reply), journal}. Thread safe. */
+  nlohmann::json
+  report_context () const;
 
   bool
   running () const;

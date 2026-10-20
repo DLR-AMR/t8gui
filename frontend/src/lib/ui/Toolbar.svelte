@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Box,
+    Bug,
     Camera,
     Download,
     FolderOpen,
@@ -172,6 +173,9 @@
     </button>
     <button class="icon-btn" class:active={app.consoleOpen} onclick={() => app.setConsoleOpen(!app.consoleOpen)} title="Console (`)">
       <SquareTerminal size={16} />
+    </button>
+    <button class="icon-btn" disabled={!app.running} onclick={() => app.openDialog('report')} title="Report a problem that did not crash t8code">
+      <Bug size={16} />
     </button>
     <button class="icon-btn" onclick={() => app.openDialog('about')} title="About and shortcuts"><Info size={16} /></button>
   </div>

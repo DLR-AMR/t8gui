@@ -35,7 +35,7 @@
         <p>
           The crash report with the log, the pipeline and a script that reproduces it is in
           <span class="mono path">{session.crash_report}</span>.
-          <a href={api.crashReportUrl} download>Download report.md</a>
+          <a href={api.reportUrl(session.crash_report)} download>Download report.md</a>
         </p>
       {/if}
     </div>

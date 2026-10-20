@@ -22,6 +22,7 @@
  */
 
 #include "t8gui_app.hxx"
+#include "t8gui_report.hxx"
 
 #include <httplib.h>
 
@@ -365,17 +366,35 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
     send_result (res, app.events.recent_logs (2000));
   });
 
-  /* The report about the last worker crash (report.md; its directory also has replay.json and input files). */
-  server.Get ("/api/crash-report", [&app] (const httplib::Request &, httplib::Response &res) {
-    const std::string directory = app.session->status ().value ("crash_report", std::string ());
-    const fs::path report = fs::path (directory) / "report.md";
-    std::error_code ec;
-    if (directory.empty () || !fs::is_regular_file (report, ec)) {
-      send_error (res, "there is no crash report", 404);
+  /* A report about a problem that did not crash the worker. Multipart: the field "description" and the file
+   * "screenshot" (PNG), both optional. */
+  server.Post ("/api/report", [&app] (const httplib::Request &req, httplib::Response &res) {
+    const std::string description = req.form.has_field ("description") ? req.form.get_field ("description") : "";
+    const std::string screenshot = req.form.has_file ("screenshot") ? req.form.get_file ("screenshot").content : "";
+    if (!screenshot.empty () && screenshot.compare (0, 8, std::string ("\x89PNG\r\n\x1a\n", 8)) != 0) {
+      send_error (res, "the screenshot is not a PNG image", 400);
       return;
     }
-    res.set_header ("Content-Disposition",
-                    "attachment; filename=\"" + fs::path (directory).filename ().string () + ".md\"");
+    const std::string directory
+      = t8gui_write_user_report (app, app.session->report_context (), description, screenshot);
+    if (directory.empty ()) {
+      send_error (res, "the report could not be written (the console shows why)");
+      return;
+    }
+    send_result (res, { { "path", directory } });
+  });
+
+  /* report.md of a report in the report directory, by the name of its directory (which also has replay.json, input
+   * files and the screenshot). */
+  server.Get (R"(/api/reports/([A-Za-z0-9_-]+))", [&app] (const httplib::Request &req, httplib::Response &res) {
+    const std::string name = req.matches[1].str ();
+    const fs::path report = fs::path (app.config.report_dir) / name / "report.md";
+    std::error_code ec;
+    if (!fs::is_regular_file (report, ec)) {
+      send_error (res, "there is no report " + name, 404);
+      return;
+    }
+    res.set_header ("Content-Disposition", "attachment; filename=\"" + name + ".md\"");
     res.set_file_content (report.string (), "text/markdown; charset=utf-8");
   });
 

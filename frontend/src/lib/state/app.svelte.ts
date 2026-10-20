@@ -9,7 +9,7 @@ import { defaultDisplay, type DisplaySettings } from '../viewer/display';
 import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
-export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'adapt' | 'about' | null;
+export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'adapt' | 'about' | 'report' | null;
 
 export interface Notice {
   id: number;

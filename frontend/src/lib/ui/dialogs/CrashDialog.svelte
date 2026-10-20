@@ -39,7 +39,7 @@
   {#if session?.crash_report}
     <p>
       <span class="mono path">{session.crash_report}</span>
-      · <a href={api.crashReportUrl} download>Download report.md</a>
+      · <a href={api.reportUrl(session.crash_report)} download>Download report.md</a>
     </p>
   {:else}
     <p class="muted">No crash report was written (the console shows why).</p>

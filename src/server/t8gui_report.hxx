@@ -17,10 +17,12 @@
 */
 
 /** \file t8gui_report.hxx
- * Crash reports. When the worker dies, everything needed to understand and reproduce it goes into a new directory:
+ * Reports. When the worker dies, or when the user reports a problem that did not crash it (a mesh that looks wrong),
+ * everything needed to understand and reproduce it goes into a new directory:
  *  - report.md: what happened, the versions and the machine, the command that crashed, the pipeline and the log
  *    of the server and all ranks;
  *  - replay.json: the pipeline steps and the command that crashed, for t8gui-worker --script;
+ *  - screenshot.png: the view in the browser, if the user sent one with a report;
  *  - files/: copies of uploaded input files, which are deleted when the server stops.
  */
 
@@ -30,6 +32,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <string>
+
 struct t8gui_app;
 
 /** Write a crash report into a new directory below the report directory of \a app.
@@ -38,3 +42,13 @@ struct t8gui_app;
  *         the worker printed before the crash. */
 t8gui_crash_info
 t8gui_write_crash_report (t8gui_app &app, const nlohmann::json &crash);
+
+/** Write a report about a problem the user sees although the worker did not crash, into a new directory below the
+ * report directory of \a app. It has what a crash report has except the command, and what the user describes.
+ * \param [in] context      t8gui_session::report_context
+ * \param [in] description  What the user sees, may be empty.
+ * \param [in] screenshot   A PNG image of the view, may be empty.
+ * \return the path of the new directory, empty if the report could not be written (the reason is logged). */
+std::string
+t8gui_write_user_report (t8gui_app &app, const nlohmann::json &context, const std::string &description,
+                         const std::string &screenshot);

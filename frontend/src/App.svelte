@@ -18,6 +18,7 @@
   import ForestDialog from './lib/ui/dialogs/ForestDialog.svelte';
   import AdaptDialog from './lib/ui/dialogs/AdaptDialog.svelte';
   import AboutDialog from './lib/ui/dialogs/AboutDialog.svelte';
+  import ReportDialog from './lib/ui/dialogs/ReportDialog.svelte';
   import AuthOverlay from './lib/ui/AuthOverlay.svelte';
 
   let container: HTMLDivElement;
@@ -143,6 +144,7 @@
 {#if app.dialog === 'forest'}<ForestDialog />{/if}
 {#if app.dialog === 'adapt'}<AdaptDialog />{/if}
 {#if app.dialog === 'about'}<AboutDialog />{/if}
+{#if app.dialog === 'report'}<ReportDialog />{/if}
 {#if app.authRequired}<AuthOverlay />{/if}
 <Notices />
 

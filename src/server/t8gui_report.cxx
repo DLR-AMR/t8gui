@@ -342,22 +342,25 @@ write_log (std::ostringstream &out, const json &lines)
   }
 }
 
-}  // namespace
-
-t8gui_crash_info
-t8gui_write_crash_report (t8gui_app &app, const json &crash)
+/** Write a report into a new directory below the report directory of \a app: about a crash, or about a problem the
+ * user sees (\a crashed false).
+ * \param [in] lines        The log lines of the server and of all ranks.
+ * \param [in] crash        As passed to t8gui_session_config::on_crash, or t8gui_session::report_context.
+ * \param [in] description  What the user sees (user reports).
+ * \param [in] screenshot   A PNG image of the view, may be empty (user reports).
+ * \return the path of the new directory, empty if the report could not be written (the reason is logged). */
+std::string
+write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed, const std::string &description,
+              const std::string &screenshot)
 {
   const double now = now_seconds ();
-  const json lines = app.events.recent_logs (std::numeric_limits<size_t>::max ());
   const json command = crash.contains ("command") ? crash["command"] : json ();
-  t8gui_crash_info info;
-  info.output = worker_output (
-    lines, command.is_object () ? crash.value ("command_started", 0.0) : crash.value ("started_at", 0.0));
+  const std::string kind = crashed ? "crash report" : "report";
   std::error_code ec;
   const fs::path base (app.config.report_dir);
   fs::create_directories (base, ec);
   fs::path directory;
-  const std::string stamp = "t8gui-crash-" + format_time (now, "%Y%m%d-%H%M%S");
+  const std::string stamp = (crashed ? "t8gui-crash-" : "t8gui-report-") + format_time (now, "%Y%m%d-%H%M%S");
   for (int attempt = 1; attempt <= 100 && directory.empty (); ++attempt) {
     const fs::path candidate = base / (attempt == 1 ? stamp : stamp + "-" + std::to_string (attempt));
     if (fs::create_directory (candidate, ec)) {
@@ -369,17 +372,17 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   }
   if (directory.empty ()) {
     app.events.log (
-      "server", "Could not write a crash report into " + base.string () + (ec ? ": " + ec.message () : std::string ()));
-    return info;
+      "server", "Could not write a " + kind + " into " + base.string () + (ec ? ": " + ec.message () : std::string ()));
+    return std::string ();
   }
 
   /* The steps to reproduce it: the pipeline, then the command that was running. */
   json steps = crash.contains ("journal") && crash["journal"].is_array () ? crash["journal"] : json::array ();
-  const json crashed = command.is_object ()
-                         ? json { { "cmd", command.value ("cmd", "") }, { "args", object_member (command, "args") } }
-                         : json ();
+  const json running_command
+    = command.is_object () ? json { { "cmd", command.value ("cmd", "") }, { "args", object_member (command, "args") } }
+                           : json ();
   if (command.is_object ()) {
-    steps.push_back (crashed);
+    steps.push_back (running_command);
   }
   const std::vector<std::string> inputs
     = keep_inputs (steps, fs::weakly_canonical (app.files->session_directory (), ec), directory);
@@ -399,7 +402,9 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   uname (&machine);
 
   std::ostringstream out;
-  out << "# t8gui crash report\n\n" << crash.value ("message", std::string ()) << "\n\n";
+  out << "# t8gui " << kind << "\n\n"
+      << (crashed ? crash.value ("message", std::string ()) : "The user reported a problem; the worker did not crash.")
+      << "\n\n";
   out << "- **Time:** " << format_time (now, "%Y-%m-%d %H:%M:%S %z");
   if (crash.value ("started_at", 0.0) > 0) {
     out << ", " << format_duration (now - crash.value ("started_at", 0.0)) << " after the worker started";
@@ -422,19 +427,25 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   out << ", " << server.value ("mpi", "") << "\n";
   out << "- **Started with:** `" << crash.value ("launch", "") << "`\n";
   out << "- **Host:** " << server.value ("hostname", "") << ", " << server.value ("cores", 0) << " cores, "
-      << machine.sysname << " " << machine.release << " " << machine.machine << "\n";
+      << machine.sysname << " " << machine.release << " " << machine.machine << "\n\n";
 
-  out << "## Command\n\n";
-  if (command.is_object ()) {
-    out << (by_user ? "The worker was killed by the user while it ran this command (it may have hung)"
+  if (!crashed) {
+    out << "## Problem\n\n" << (description.empty () ? "The user did not describe it." : description) << "\n\n";
+    if (!screenshot.empty ()) {
+      out << "![The view in the browser](screenshot.png)\n\n";
+    }
+  }
+  else if (command.is_object ()) {
+    out << "## Command\n\n"
+        << (by_user ? "The worker was killed by the user while it ran this command (it may have hung)"
                     : "The worker crashed while it ran this command");
     if (crash.contains ("command_started") && crash["command_started"].is_number ()) {
       out << ", " << format_duration (now - crash["command_started"].get<double> ()) << " after it started";
     }
-    out << ":\n\n```json\n" << dump (crashed) << "\n```\n\n";
+    out << ":\n\n```json\n" << dump (running_command) << "\n```\n\n";
   }
   else {
-    out << "None: the worker died while it was idle.\n\n";
+    out << "## Command\n\nNone: the worker died while it was idle.\n\n";
   }
   const std::string backtrace = resolve_backtrace (lines, crash.value ("started_at", 0.0), app.config.worker);
   if (!backtrace.empty ()) {
@@ -447,7 +458,8 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
     out << "No objects.\n\n";
   }
   else {
-    out << "The objects before the crash (id, kind, name, command that made it, size):\n\n";
+    out << "The objects " << (crashed ? "before the crash" : "when the report was written")
+        << " (id, kind, name, command that made it, size):\n\n";
     write_pipeline (out, objects);
     out << "\n";
   }
@@ -476,13 +488,35 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   write_log (out, lines);
   out << "````\n";
 
-  if (!write_file (directory / "replay.json", script) || !write_file (directory / "report.md", out.str ())) {
-    app.events.log ("server", "Could not write the crash report into " + directory.string ());
-    return info;
+  if (!write_file (directory / "replay.json", script) || !write_file (directory / "report.md", out.str ())
+      || (!screenshot.empty () && !write_file (directory / "screenshot.png", screenshot))) {
+    app.events.log ("server", "Could not write the " + kind + " into " + directory.string ());
+    return std::string ();
   }
-  app.events.log ("server", "Crash report: " + directory.string ());
-  std::printf ("t8gui: crash report written to %s\n", directory.c_str ());
+  app.events.log ("server", (crashed ? "Crash report: " : "Report: ") + directory.string ());
+  std::printf ("t8gui: %s written to %s\n", kind.c_str (), directory.c_str ());
   std::fflush (stdout);
-  info.report = directory.string ();
+  return directory.string ();
+}
+
+}  // namespace
+
+t8gui_crash_info
+t8gui_write_crash_report (t8gui_app &app, const json &crash)
+{
+  const json lines = app.events.recent_logs (std::numeric_limits<size_t>::max ());
+  const bool during_command = crash.contains ("command") && crash["command"].is_object ();
+  t8gui_crash_info info;
+  info.output
+    = worker_output (lines, during_command ? crash.value ("command_started", 0.0) : crash.value ("started_at", 0.0));
+  info.report = write_report (app, lines, crash, true, std::string (), std::string ());
   return info;
+}
+
+std::string
+t8gui_write_user_report (t8gui_app &app, const json &context, const std::string &description,
+                         const std::string &screenshot)
+{
+  return write_report (app, app.events.recent_logs (std::numeric_limits<size_t>::max ()), context, false, description,
+                       screenshot);
 }

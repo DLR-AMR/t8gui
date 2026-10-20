@@ -52,7 +52,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Pick the number of processes at start; you can restart with a different number at any time.
   - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition.
   - A crashed worker (a t8code abort, a segmentation fault or an uncaught exception) does not take the GUI down. A popup shows what t8code printed before the crash and the path of the crash report, and restarts the worker.
-  - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)).
+  - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)). For a problem that did not crash, such as a mesh that looks wrong, the bug button in the toolbar writes such a report on request.
 - **Interface:**
   - Light and dark themes, following the system or set explicitly.
   - A console with the t8code output of all ranks.
@@ -108,6 +108,8 @@ When the t8code worker crashes, or you kill it while a command runs, the server 
   - the complete console log of the server and all ranks
 - **`replay.json`:** the pipeline steps and the command that crashed. `t8gui-worker --script replay.json` runs them without the GUI; `report.md` has the exact command.
 - **`files/`:** copies of uploaded input files, which are deleted when the server stops.
+
+For a problem that did not crash t8code, such as a mesh that looks wrong, the bug button in the toolbar writes a report on request. It goes into a directory `t8gui-report-<date>-<time>` next to the crash reports and has what a crash report has except the command, plus what you describe and a screenshot of the view (`screenshot.png`).
 
 To report a bug, open an issue and attach `report.md`, or the zipped directory if it has `files/`.
 

@@ -59,7 +59,7 @@ browser ──HTTP/SSE──▶ t8gui (server) ──Unix socket──▶ mpiexe
   - Serves the UI and the JSON API (`src/server/t8gui_http.cxx`).
   - Starts the worker with the `mpiexec` of the MPI it was built with.
   - Journals mutating commands, so the pipeline can be replayed on another number of processes or after a crash.
-  - Writes a crash report when the worker dies (`src/server/t8gui_report.cxx`).
+  - Writes a crash report when the worker dies, and a report when the user reports a problem that did not crash it (`src/server/t8gui_report.cxx`).
 - **Worker commands** (`src/worker/t8gui_commands.cxx`):
   1. Rank 0 receives a JSON command and validates it (`t8gui_command_prepare`).
   2. Rank 0 broadcasts it.
@@ -177,7 +177,7 @@ When stuck or confused:
 - **Worker without the server:**
   - `build/src/worker/t8gui-worker --script <commands.json>` prints one `T8GUI_REPLY` line per command.
   - `mpiexec -n 2 build/src/worker/t8gui-worker --selftest <file.msh> <dim> <level>`
-- **Crash reports from the user** (`t8gui-crash-<date>-<time>/`, see `README.md`):
+- **Reports from the user** (`t8gui-crash-<date>-<time>/`, or `t8gui-report-<date>-<time>/` with the user's description and `screenshot.png` for a problem that did not crash; see `README.md`):
   - `report.md` has the commit the binary was built from, the command that crashed, the pipeline, the backtrace and the full log.
   - Reproduce with the worker command given there (`t8gui-worker --script replay.json`, run in the report directory).
   - If that commit is not `HEAD`, check whether later changes matter.

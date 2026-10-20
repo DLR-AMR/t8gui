@@ -28,13 +28,15 @@ class Client:
     def __init__(self, base):
         self.base = base
 
-    def request(self, method, path, body=None, auth=True, extra_headers=None):
+    def request(self, method, path, body=None, auth=True, extra_headers=None, data=None):
+        """Send \a body as JSON, or \a data as it is."""
         headers = {"Content-Type": "application/json"}
         if auth:
             headers["Authorization"] = "Bearer " + TOKEN
             headers["X-T8GUI"] = "1"
         headers.update(extra_headers or {})
-        data = None if body is None else json.dumps(body).encode()
+        if data is None and body is not None:
+            data = json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=300) as response:
@@ -47,6 +49,20 @@ class Client:
     def json(self, method, path, body=None, **kwargs):
         status, data = self.request(method, path, body, **kwargs)
         return status, json.loads(data)
+
+    def multipart(self, path, fields, files):
+        """POST multipart/form-data: fields {name: text}, files {name: (filename, bytes)}."""
+        boundary = "t8gui-test-boundary"
+        data = b""
+        for name, value in fields.items():
+            data += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, (filename, content) in files.items():
+            data += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                     "Content-Type: application/octet-stream\r\n\r\n").encode() + content + b"\r\n"
+        data += f"--{boundary}--\r\n".encode()
+        headers = {"Content-Type": "multipart/form-data; boundary=" + boundary}
+        status, reply = self.request("POST", path, extra_headers=headers, data=data)
+        return status, json.loads(reply)
 
     def command(self, cmd, **args):
         status, reply = self.json("POST", "/api/command", {"cmd": cmd, "args": args})
@@ -76,11 +92,11 @@ def wait_for(predicate, timeout, message):
     raise AssertionError("timed out: " + message)
 
 
-def read_report(session):
-    """report.md and replay.json of the crash report the session points to."""
-    with open(os.path.join(session["crash_report"], "report.md"), encoding="utf-8") as f:
+def read_report(directory):
+    """report.md and replay.json of the report in \a directory."""
+    with open(os.path.join(directory, "report.md"), encoding="utf-8") as f:
         report = f.read()
-    with open(os.path.join(session["crash_report"], "replay.json"), encoding="utf-8") as f:
+    with open(os.path.join(directory, "replay.json"), encoding="utf-8") as f:
         return report, json.load(f)
 
 
@@ -224,7 +240,7 @@ def main():
                  "crash detected")
         session = client.json("GET", "/api/status")[1]["result"]["session"]
         print("ok: crash detected:", session["message"])
-        report, replay = read_report(session)
+        report, replay = read_report(session["crash_report"])
         check("None: the worker died while it was idle." in report and '"Unit hypercube"' in report
               and "circlesquare_hybrid_hole.msh" in report and [step["cmd"] for step in replay] == pipeline,
               "the crash report has the pipeline, and replay.json its steps")
@@ -232,7 +248,7 @@ def main():
               "the crash report has the log with the backtrace")
         check("Caught signal SEGV" in session.get("crash_output", "") and "] Stack " in session["crash_output"],
               "the session has what the worker printed before the crash")
-        status, data = client.request("GET", "/api/crash-report")
+        status, data = client.request("GET", "/api/reports/" + os.path.basename(session["crash_report"]))
         check(status == 200 and data.decode() == report, "the crash report can be downloaded")
         _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
         check(reply["ok"] and [o["info"]["num_elements"] for o in reply["result"]["objects"]] == counts,
@@ -241,6 +257,27 @@ def main():
 
         _, state = client.json("GET", "/api/state")
         check([e["cmd"] for e in state["result"]["journal"]] == pipeline, "journal holds the four pipeline steps")
+
+        # A report about a problem that did not crash the worker: what a crash report has except the command, and
+        # what the user describes, with a screenshot.
+        png = b"\x89PNG\r\n\x1a\n" + bytes(16)
+        _, reply = client.multipart("/api/report", {"description": "The refined elements look wrong."},
+                                    {"screenshot": ("screenshot.png", png)})
+        directory = reply["result"]["path"] if reply["ok"] else ""
+        check(os.path.basename(directory).startswith("t8gui-report-"), "a report is written on request")
+        report, replay = read_report(directory)
+        with open(os.path.join(directory, "screenshot.png"), "rb") as f:
+            screenshot = f.read()
+        check(report.startswith("# t8gui report\n") and "The refined elements look wrong." in report
+              and "## Command" not in report and "## Backtrace" not in report
+              and [step["cmd"] for step in replay] == pipeline and screenshot == png,
+              "the report has the description, the screenshot and the pipeline, but no command")
+        status, data = client.request("GET", "/api/reports/" + os.path.basename(directory))
+        check(status == 200 and data.decode() == report, "the report can be downloaded")
+        _, reply = client.multipart("/api/report", {}, {"screenshot": ("screenshot.png", b"not an image")})
+        check(not reply["ok"] and "PNG" in reply["error"], "a screenshot must be a PNG image")
+        status, _ = client.request("GET", "/api/reports/t8gui-report-missing")
+        check(status == 404, "an unknown report is not found")
 
         # A rank dies while a command runs; it is stopped first, so that the command cannot finish. The crash report
         # names the command, and replay.json ends with it.
@@ -255,7 +292,7 @@ def main():
         session = client.json("GET", "/api/status")[1]["result"]["session"]
         check(replies and not replies[0]["ok"] and "while running 'forest.uniform'" in replies[0]["error"]
               and session["state"] == "crashed", "a crash during a command fails the command")
-        report, replay = read_report(session)
+        report, replay = read_report(session["crash_report"])
         check([step["cmd"] for step in replay[:-1]] == pipeline
               and replay[-1] == {"id": 5, "cmd": "forest.uniform", "args": {"cmesh": cmesh["id"], "level": 5}}
               and json.dumps({"args": replay[-1]["args"], "cmd": "forest.uniform"}, separators=(",", ":"),

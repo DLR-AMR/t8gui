@@ -81,8 +81,15 @@ export const api = {
     return request<{ path: string; sniff: Sniff }>('POST', '/api/fs/upload', form);
   },
   downloadUrl: (path: string) => `/api/fs/download?path=${encodeURIComponent(path)}`,
-  /** report.md of the crash report about the last worker. */
-  crashReportUrl: '/api/crash-report',
+  /** report.md of the report in a directory of the report directory (a crash report, or one from report()). */
+  reportUrl: (directory: string) => `/api/reports/${encodeURIComponent(directory.split('/').pop() ?? '')}`,
+  /** Write a report about a problem that did not crash the worker. */
+  report(description: string, screenshot: Blob | null) {
+    const form = new FormData();
+    form.append('description', description);
+    if (screenshot) form.append('screenshot', screenshot, 'screenshot.png');
+    return request<{ path: string }>('POST', '/api/report', form);
+  },
 
   state: () => request<{ format: string; version: number; journal: unknown[] }>('GET', '/api/state'),
   setState: (state: unknown) => request<Status>('PUT', '/api/state', state),
