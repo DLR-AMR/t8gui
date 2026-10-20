@@ -82,7 +82,12 @@ endif ()
 set (T8GUI_T8CODE_PROVIDER "FETCH" CACHE STRING
      "Where t8code comes from: FETCH builds the pinned release, SYSTEM uses find_package (T8CODE)")
 set_property (CACHE T8GUI_T8CODE_PROVIDER PROPERTY STRINGS FETCH SYSTEM)
-set (T8GUI_T8CODE_GIT_TAG "v4.0.0-26.10" CACHE STRING "t8code release fetched when T8GUI_T8CODE_PROVIDER=FETCH")
+# The t8code release fetched when T8GUI_T8CODE_PROVIDER=FETCH. It lives in a file of its own, so that an update
+# changes only that file; the release workflow (.github/workflows/tag-release.yml) reads it too. Editing it reruns
+# the configure step.
+file (READ "${CMAKE_CURRENT_LIST_DIR}/t8code-version.txt" T8GUI_T8CODE_GIT_TAG)
+string (STRIP "${T8GUI_T8CODE_GIT_TAG}" T8GUI_T8CODE_GIT_TAG)
+set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/t8code-version.txt")
 option (T8GUI_T8CODE_ENABLE_VTK "Build the fetched t8code with VTK (enables the VTK reader)" OFF)
 option (T8GUI_T8CODE_ENABLE_OCC "Build the fetched t8code with OpenCASCADE (enables CAD geometry)" OFF)
 

@@ -29,7 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^project *(t8gui VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          t8code_tag=$(sed -n 's/^set *(T8GUI_T8CODE_GIT_TAG "\([^"]*\)".*/\1/p' cmake/T8guiDependencies.cmake)
+          t8code_tag=$(tr -d '[:space:]' < cmake/t8code-version.txt)
           if [ -z "$version" ] || [ -z "$t8code_tag" ]; then
             echo "::error::Could not read the t8gui version or the t8code tag."
             exit 1
