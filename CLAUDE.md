@@ -19,6 +19,14 @@ It is used to look at and manipulate cmeshes and forests, and to find bugs in t8
 6. NEVER proactively create documentation files (*.md) or README files.
 7. C++ follows t8code's coding guideline where it applies: https://github.com/DLR-AMR/t8code/wiki/Coding-Guideline
 
+## Only a GUI for t8code
+
+t8gui shows what t8code can do, nothing more.
+
+- **Input goes straight to t8code's readers.** Don't create, convert or repair mesh files, and don't bring in other tools for it (gmsh was removed for this reason).
+- **t8code decides what it can read.** Don't refuse input that t8code would reject itself: let t8code report its error, or crash. File inspection for the Open dialog only reports facts (format version, element counts, a `.brep` next to the file).
+- **When in doubt** whether a feature goes beyond t8code, ask.
+
 ## t8code Bugs: Don't Work Around Them
 
 t8gui is also a test bench for t8code. Sometimes t8code aborts, gives wrong results or behaves strangely. Then:
@@ -136,6 +144,7 @@ cd frontend && npm run check && npm test
 ### Forbidden:
 
 - **NO workarounds for t8code bugs** (see above)
+- **NO features beyond t8code**, such as creating or converting input files (see above)
 - **NO new compiler or svelte-check warnings**
 - **NO code duplication** - reuse the existing helpers in `src/worker`, `src/server` and `frontend/src/lib`
 - **NO ignoring errors** - every failure reaches the user as an error message
