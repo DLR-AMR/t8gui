@@ -1,15 +1,9 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
-  import { COLORMAPS, cssGradient } from '../viewer/colormaps';
+  import { cssGradient } from '../viewer/colormaps';
 
   const id = $derived(app.activeId !== null && app.visibility[app.activeId] ? app.activeId : (app.objects.find((o) => app.visibility[o.id])?.id ?? null));
   const legend = $derived(id !== null ? app.legends[id] : undefined);
-
-  /** The color a single-valued field gets: the middle of the color map. */
-  const singleColor = $derived.by(() => {
-    const stops = (COLORMAPS.find((m) => m.id === legend?.colormap) ?? COLORMAPS[0]).stops;
-    return stops[Math.floor(stops.length / 2)];
-  });
 
   function fmt(v: number) {
     return Number.isInteger(v) ? String(v) : Math.abs(v) >= 1e4 || Math.abs(v) < 1e-2 ? v.toExponential(2) : v.toPrecision(3);
@@ -34,11 +28,11 @@
         </ul>
       {/if}
       {#if legend.summary}<p class="summary">{legend.summary}</p>{/if}
-    {:else if legend.discreteSteps === 1}
-      <ul><li><span class="swatch" style:background={singleColor}></span>{fmt(legend.range?.[0] ?? 0)} (single value)</li></ul>
-    {:else if legend.discreteSteps && legend.discreteSteps <= 12}
-      <div class="steps" style:background={cssGradient(legend.colormap ?? 'viridis')}>
-        {#each ticks as _, i (i)}<span></span>{/each}
+    {:else if legend.stepColors?.length === 1}
+      <ul><li><span class="swatch" style:background={legend.stepColors[0]}></span>{fmt(legend.range?.[0] ?? 0)} (single value)</li></ul>
+    {:else if legend.stepColors}
+      <div class="steps">
+        {#each legend.stepColors as color, i (i)}<span style:background={color}></span>{/each}
       </div>
       <div class="step-labels num">{#each ticks as t (t)}<span>{fmt(t)}</span>{/each}</div>
     {:else}

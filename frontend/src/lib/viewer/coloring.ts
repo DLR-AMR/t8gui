@@ -223,6 +223,8 @@ export interface Legend {
   colormap?: string;
   range?: [number, number];
   discreteSteps?: number;
+  /** The color of each discrete step, lowest first (up to 12 steps). */
+  stepColors?: string[];
   logScale?: boolean;
 }
 
@@ -310,13 +312,14 @@ export function computeColors(
   if (option.kind === 'ordinal') {
     // Discrete levels: one color step per level.
     const steps = Math.max(1, Math.round(hi - lo) + 1);
-    for (let c = 0; c < n; c++) {
-      const step = Math.min(steps - 1, Math.max(0, Math.round(values[c] - lo)));
-      const t = steps === 1 ? 0.5 : step / (steps - 1);
-      const k = Math.round(t * 255);
-      rgba.set(lut.subarray(3 * k, 3 * k + 3), 4 * c);
-    }
-    return { rgba, legend: { title: option.label, kind: 'continuous', colormap: settings.colormap, range: [lo, hi], discreteSteps: steps } };
+    const stepColor = (step: number) => {
+      const k = Math.round((steps === 1 ? 0.5 : step / (steps - 1)) * 255);
+      return lut.subarray(3 * k, 3 * k + 3);
+    };
+    for (let c = 0; c < n; c++) rgba.set(stepColor(Math.min(steps - 1, Math.max(0, Math.round(values[c] - lo)))), 4 * c);
+    const legend: Legend = { title: option.label, kind: 'continuous', colormap: settings.colormap, range: [lo, hi], discreteSteps: steps };
+    if (steps <= 12) legend.stepColors = Array.from({ length: steps }, (_, step) => toHex([...stepColor(step)]));
+    return { rgba, legend };
   }
   for (let c = 0; c < n; c++) {
     const t = span > 0 ? (transform(values[c]) - tlo) / span : 0.5;
