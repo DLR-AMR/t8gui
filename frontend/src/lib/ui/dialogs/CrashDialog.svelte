@@ -39,9 +39,9 @@
   {#if session?.crash_report}
     <input class="mono path" type="text" readonly value={session.crash_report} aria-label="Crash report directory" />
     <p>
-      <a href={api.reportUrl(session.crash_report)} download>Download report.md</a> and attach it to a
-      <a href={api.issueUrl} target="_blank" rel="noreferrer">new issue</a>, or the zipped directory if it has a files
-      folder.
+      You are welcome to <a href={api.issueUrl} target="_blank" rel="noreferrer">open an issue</a> about it on GitHub:
+      <a href={api.reportUrl(session.crash_report)} download>download report.md</a> and attach it there, or the zipped directory if it has a
+      files folder.
     </p>
   {:else}
     <p class="muted">No crash report was written (the console shows why).</p>

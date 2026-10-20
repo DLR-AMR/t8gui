@@ -83,8 +83,8 @@ export const api = {
   downloadUrl: (path: string) => `/api/fs/download?path=${encodeURIComponent(path)}`,
   /** report.md of the report in a directory of the report directory (a crash report, or one from report()). */
   reportUrl: (directory: string) => `/api/reports/${encodeURIComponent(directory.split('/').pop() ?? '')}`,
-  /** Where reports go: a new issue of t8gui on GitHub. */
-  issueUrl: 'https://github.com/DLR-AMR/t8gui/issues/new',
+  /** Where reports go: a new issue of t8gui on GitHub, from the bug report template. */
+  issueUrl: 'https://github.com/DLR-AMR/t8gui/issues/new?template=bug_report.yml',
   /** Write a report about a problem that did not crash the worker. */
   report(description: string, screenshot: Blob | null) {
     const form = new FormData();

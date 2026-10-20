@@ -5,9 +5,10 @@ body:
   - type: markdown
     attributes:
       value: >-
-        When the t8code worker crashes, t8gui writes a crash report. The session dialog shows its directory, by default
-        `~/.local/state/t8gui/crash-reports/t8gui-crash-<date>-<time>`, and has a **Download report.md** link. The
-        server also prints the path in its terminal.
+        When the t8code worker crashes, t8gui writes a crash report. The crash popup shows its directory, by default
+        `~/.local/state/t8gui/crash-reports/t8gui-crash-<date>-<time>`, and has a **download report.md** link. The
+        server also prints the path in its terminal. For something wrong that did not crash, the bug button in the
+        toolbar writes such a report on request, with your description and a screenshot.
   - type: textarea
     id: description
     attributes:
@@ -22,7 +23,7 @@ body:
       description: |
         Drag `report.md` into this field. If the crash involved uploaded files, zip the whole report directory and attach that instead: it also holds `replay.json` and copies of those files.
 
-        Without a crash report (wrong results, error messages), paste the output of the console at the bottom of t8gui and attach the pipeline (toolbar: *Save the pipeline and display settings*).
+        For wrong results or error messages without a crash, write a report with the bug button in the toolbar and attach its `report.md` and `screenshot.png`.
       placeholder: Drop report.md or the zipped report directory here.
     validations:
       required: true
