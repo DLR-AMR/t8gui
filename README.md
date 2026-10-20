@@ -130,4 +130,4 @@ C++ code follows t8code's style; format it with t8code's `.clang-format` (clang-
 
 ## License
 
-GPL-2.0-or-later, like t8code. See [LICENSE](LICENSE). The licenses of the libraries t8gui is built with are collected in `THIRD_PARTY_LICENSES.txt`, in the build directory and in `share/t8gui/` of an install; the About dialog links to them.
+GPL-2.0-or-later, like t8code. See [LICENSE](LICENSE). The licenses of the libraries t8gui is built with are collected in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) (also in `share/t8gui/` of an install); the About dialog links to them.

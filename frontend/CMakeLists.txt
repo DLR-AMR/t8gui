@@ -54,15 +54,15 @@ file (WRITE ${CMAKE_CURRENT_BINARY_DIR}/licenses.list "${t8gui_license_list}\n")
 file (GLOB_RECURSE frontend_sources CONFIGURE_DEPENDS
   ${frontend_dir}/src/*.ts ${frontend_dir}/src/*.svelte ${frontend_dir}/src/*.css ${frontend_dir}/public/*)
 add_custom_command (
-  OUTPUT ${frontend_dir}/dist/index.html ${CMAKE_BINARY_DIR}/THIRD_PARTY_LICENSES.txt
+  OUTPUT ${frontend_dir}/dist/index.html ${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.txt
   COMMAND ${t8gui_npm_env} "T8GUI_LICENSE_LIST=${CMAKE_CURRENT_BINARY_DIR}/licenses.list" ${T8GUI_NPM} run build
-  # The same list, where it is easy to find: in the build directory and in the install prefix.
-  COMMAND ${CMAKE_COMMAND} -E copy ${frontend_dir}/dist/licenses.txt ${CMAKE_BINARY_DIR}/THIRD_PARTY_LICENSES.txt
+  # The same list at the top of the repository, where it is easy to find; it is committed and refreshed by the build.
+  COMMAND ${CMAKE_COMMAND} -E copy ${frontend_dir}/dist/licenses.txt ${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.txt
   DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/npm-ci.stamp ${CMAKE_CURRENT_BINARY_DIR}/licenses.list ${frontend_sources} ${frontend_dir}/index.html
           ${frontend_dir}/vite.config.ts
   WORKING_DIRECTORY ${frontend_dir}
   COMMENT "Building the web UI (vite build)")
-add_custom_target (t8gui_frontend ALL DEPENDS ${frontend_dir}/dist/index.html ${CMAKE_BINARY_DIR}/THIRD_PARTY_LICENSES.txt)
+add_custom_target (t8gui_frontend ALL DEPENDS ${frontend_dir}/dist/index.html ${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.txt)
 
 install (DIRECTORY ${frontend_dir}/dist/ DESTINATION ${CMAKE_INSTALL_DATADIR}/t8gui/www COMPONENT t8gui)
-install (FILES ${CMAKE_BINARY_DIR}/THIRD_PARTY_LICENSES.txt ${CMAKE_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/t8gui COMPONENT t8gui)
+install (FILES ${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.txt ${CMAKE_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/t8gui COMPONENT t8gui)

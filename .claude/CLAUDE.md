@@ -171,7 +171,7 @@ t8gui is GPL-2.0-or-later. **Before you add a library** (C++ via FetchContent or
 - **Credit it.** CMake dependencies must add their license file to `T8GUI_LICENSE_FILES` (`cmake/T8guiDependencies.cmake`),
   and the worker or server reports its version in `libraries` (`src/worker/t8gui_commands.cxx`,
   `src/server/t8gui_http.cxx`). npm packages in `package.json` are picked up by themselves (`lib/credits.ts`,
-  `licenses()` in `frontend/vite.config.ts`). Then check that the About dialog and `THIRD_PARTY_LICENSES.txt` list it.
+  `licenses()` in `frontend/vite.config.ts`). Then check that the About dialog and `THIRD_PARTY_LICENSES.txt` (committed at the top of the repository, refreshed by the build) list it.
 
 ## Style
 
