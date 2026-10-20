@@ -11,11 +11,17 @@
   /** Distance of the legend from the bottom-right corner of the view, in px. */
   let right = $state(12);
   let bottom = $state(12);
-  /** Size of the legend relative to its default size. */
+  /** Width the user dragged the legend to in px (null: fit the content), and the size of its text and bar relative to
+   * the default. */
+  let width = $state<number | null>(null);
   let scale = $state(1);
   let boxWidth = $state(0);
   let boxHeight = $state(0);
   let scaleWidth = $state(0);
+  /** Width of the title on one line at the legend's font size. */
+  let titleWidth = $state(0);
+  /** A title wider than the legend shrinks to fit (padding: 0.85em on both sides, and the border). */
+  const titleFit = $derived(titleWidth > 0 ? Math.min(1, (boxWidth - 2 - 1.7 * FONT * scale) / titleWidth) : 1);
 
   function fmt(v: number) {
     if (Number.isInteger(v)) return String(v);
@@ -35,10 +41,21 @@
       : [],
   );
   const labelEvery = $derived(Math.ceil(steps.length / maxTicks));
+  /** The entries of a list: categories, or the single value of a discrete field. */
+  const entries = $derived(steps.length === 1 ? [{ label: `${fmt(range[0])} (single value)`, color: steps[0] }] : (legend?.entries ?? []));
+  /** The narrowest the legend gets, in em: the padding, plus room for the end labels of a bar, or for a swatch and the
+   * longest entry of a list. */
+  const minWidthEm = $derived(
+    1.7 +
+      (legend?.kind === 'continuous' && steps.length !== 1
+        ? 0.6 * Math.max(fmt(range[0]).length, fmt(range[1]).length) + labelEm
+        : 1.65 + 0.6 * Math.max(5, ...entries.map((e) => e.label.length))),
+  );
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
-  /** Drag the legend (\a resize false) or its top-left corner (\a resize true: scales the legend). */
+  /** Drag the legend (\a resize false) or its top-left corner (\a resize true): the width makes the bar longer, the
+   * height scales text and bar. */
   function drag(event: PointerEvent, resize: boolean) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -51,9 +68,8 @@
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
       if (resize) {
-        // The corner follows the pointer along the legend's diagonal.
-        const grown = (start.width + start.height - dx - dy) / (start.width + start.height);
-        scale = clamp(start.scale * grown, 0.75, Math.min(3, (start.scale * (view.width - right)) / start.width));
+        scale = clamp((start.scale * (start.height - dy)) / start.height, 0.6, 4);
+        width = clamp(start.width - dx, minWidthEm * FONT * scale, view.width - right);
       } else {
         right = clamp(start.right - dx, 0, view.width - boxWidth);
         bottom = clamp(start.bottom - dy, 0, view.height - boxHeight);
@@ -72,6 +88,7 @@
   function reset() {
     right = 12;
     bottom = 12;
+    width = null;
     scale = 1;
   }
 </script>
@@ -80,10 +97,13 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="legend"
+    class:sized={width !== null}
     aria-label="Color legend"
     title="Drag to move, drag the top-left corner to resize, double-click to reset"
     style:right="max(0px, min({right}px, calc(100% - {boxWidth}px)))"
     style:bottom="max(0px, min({bottom}px, calc(100% - {boxHeight}px)))"
+    style:width={width !== null ? `${width}px` : undefined}
+    style:min-width={width !== null ? `${minWidthEm}em` : undefined}
     style:font-size="{FONT * scale}px"
     bind:offsetWidth={boxWidth}
     bind:offsetHeight={boxHeight}
@@ -91,26 +111,24 @@
     ondblclick={reset}
   >
     <span class="grip" onpointerdown={(e) => drag(e, true)}></span>
-    <div class="title">{legend.title}</div>
-    {#if legend.kind === 'categorical'}
-      {#if legend.entries}
-        <ul>
-          {#each legend.entries as entry (entry.label)}
-            <li><span class="swatch" style:background={entry.color}></span>{entry.label}</li>
-          {/each}
-        </ul>
-      {/if}
-      {#if legend.summary}<p class="summary">{legend.summary}</p>{/if}
-    {:else if steps.length === 1}
-      <ul><li><span class="swatch" style:background={steps[0]}></span>{fmt(range[0])} (single value)</li></ul>
-    {:else if steps.length}
+    <div class="title" style:font-size="{titleFit}em">{legend.title}</div>
+    <span class="title measure" aria-hidden="true" bind:offsetWidth={titleWidth}>{legend.title}</span>
+    {#if entries.length}
+      <ul>
+        {#each entries as entry (entry.label)}
+          <li><span class="swatch" style:background={entry.color}></span><span class="entry">{entry.label}</span></li>
+        {/each}
+      </ul>
+    {/if}
+    {#if legend.summary}<p class="summary">{legend.summary}</p>{/if}
+    {#if legend.kind === 'continuous' && steps.length > 1}
       <div class="scale steps-scale" bind:clientWidth={scaleWidth}>
         <div class="steps">{#each steps as color, i (i)}<span style:background={color}></span>{/each}</div>
         {#each steps as _, i (i)}
           {#if i % labelEvery === 0}<span class="label num" style:left="{((i + 0.5) / steps.length) * 100}%">{fmt(range[0] + i)}</span>{/if}
         {/each}
       </div>
-    {:else}
+    {:else if legend.kind === 'continuous' && steps.length === 0}
       <!-- The end labels are centered on their marks, so the bar leaves room for half of them on both sides. -->
       <div class="scale" style:margin-inline="{0.3 * Math.max(fmt(range[0]).length, fmt(range[1]).length)}em" bind:clientWidth={scaleWidth}>
         <div class="bar" style:background={cssGradient(legend.colormap ?? 'viridis')}></div>
@@ -138,6 +156,9 @@
     user-select: none;
     touch-action: none;
   }
+  .legend.sized {
+    max-width: none;
+  }
   .grip {
     position: absolute;
     top: 3px;
@@ -156,20 +177,36 @@
   .title {
     margin-bottom: 0.5em;
     font-weight: 650;
+    white-space: nowrap;
+  }
+  .measure {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+  }
+  .entry {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   ul {
     display: grid;
     gap: 0.25em;
     margin: 0;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0;
     list-style: none;
   }
   li {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 0.65em;
   }
   .swatch {
+    flex: none;
     width: 1em;
     height: 1em;
     border-radius: 3px;
