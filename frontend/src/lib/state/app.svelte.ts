@@ -75,7 +75,9 @@ class AppState {
   systemDark = $state(false);
   perspective = $state(true);
   consoleOpen = $state(load('t8gui.console', false));
-  selectionPanelOpen = $state(load('t8gui.selectionPanel', true));
+  /** The selection panel starts closed and opens on the first selection, unless the user closed it. */
+  selectionPanelOpen = $state(load('t8gui.selectionPanel', false));
+  private selectionPanelClosed = false;
   /** Directory the Open dialog showed last, so that it opens there again. */
   openDirectory = $state<string>(load('t8gui.openDirectory', ''));
   dialog = $state<DialogName>(null);
@@ -426,6 +428,7 @@ class AppState {
       }
     }
     this.selection = { objectId, cells: [...next].sort((a, b) => a - b) };
+    if (next.size > 0 && !this.selectionPanelOpen && !this.selectionPanelClosed) this.selectionPanelOpen = true;
     this.activeId = objectId;
     this.viewer?.setSelection(objectId, next);
     void this.loadDetails();
@@ -466,6 +469,7 @@ class AppState {
 
   setSelectionPanelOpen(open: boolean) {
     this.selectionPanelOpen = open;
+    if (!open) this.selectionPanelClosed = true;
     save('t8gui.selectionPanel', open);
   }
 

@@ -22,20 +22,6 @@
     };
   });
 
-  const hoverInfo = $derived.by(() => {
-    const h = app.hover;
-    if (!h) return null;
-    const m = app.meshes[h.objectId];
-    if (!m || h.cell >= m.numCells) return null;
-    const level = m.fields.find((f) => f.name === 'level')?.values;
-    return {
-      object: app.object(h.objectId)?.name ?? '',
-      cell: h.cell,
-      tree: fieldValues(m, 'tree_id')[h.cell],
-      level: level ? level[h.cell] : null,
-      shape: SHAPE_LABELS[m.cellTypes[h.cell]],
-    };
-  });
 
   const shown = $derived(cells.slice(0, 1000));
 
@@ -77,15 +63,6 @@
 </script>
 
 <section class="selection">
-  <h3 class="section-title">Hover</h3>
-  <div class="hover num">
-    {#if hoverInfo}
-      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}
-    {:else}
-      <span class="muted">Point at an element.</span>
-    {/if}
-  </div>
-
   <div class="header">
     <h3 class="section-title">Selection</h3>
     {#if cells.length > 0}
@@ -198,12 +175,6 @@
     height: 100%;
     overflow-y: auto;
     padding-bottom: 16px;
-  }
-  .hover {
-    min-height: 34px;
-    padding: 0 12px 8px;
-    font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--border);
   }
   .header {
     display: flex;

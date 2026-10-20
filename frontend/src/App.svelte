@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { app } from './lib/state/app.svelte';
+  import { app, load, save } from './lib/state/app.svelte';
   import { Viewer, type ViewName } from './lib/viewer/Viewer';
   import Toolbar from './lib/ui/Toolbar.svelte';
   import PipelineBrowser from './lib/ui/PipelineBrowser.svelte';
@@ -25,9 +25,14 @@
   import { busyLabel } from './lib/ui/labels';
 
   let container: HTMLDivElement;
-  let leftWidth = $state(300);
-  let rightWidth = $state(320);
-  let consoleHeight = $state(200);
+  /** Panel sizes in px: their defaults, and the sizes the user dragged them to, kept across sessions. */
+  const LAYOUT = { left: 300, right: 320, console: 200, pipeline: 180 };
+  const layout = load('t8gui.layout', LAYOUT);
+  let leftWidth = $state(layout.left ?? LAYOUT.left);
+  let rightWidth = $state(layout.right ?? LAYOUT.right);
+  let consoleHeight = $state(layout.console ?? LAYOUT.console);
+  let pipelineHeight = $state(layout.pipeline ?? LAYOUT.pipeline);
+  $effect(() => save('t8gui.layout', { left: leftWidth, right: rightWidth, console: consoleHeight, pipeline: pipelineHeight }));
 
   // The busy indicator appears only for commands that take noticeably long, and counts seconds after a while.
   let now = $state(Date.now());
@@ -105,11 +110,12 @@
 <div class="app" style:--left="{leftWidth}px" style:--right="{rightWidth}px" style:--console="{consoleHeight}px">
   <Toolbar />
   <div class="main" class:with-right={app.selectionPanelOpen}>
-    <aside class="left">
+    <aside class="left" style:--pipeline="{pipelineHeight}px">
       <PipelineBrowser />
+      <Splitter orientation="horizontal" bind:size={pipelineHeight} min={80} max={600} label="Pipeline height" initial={LAYOUT.pipeline} />
       <Inspector />
     </aside>
-    <Splitter orientation="vertical" bind:size={leftWidth} min={220} max={560} />
+    <Splitter orientation="vertical" bind:size={leftWidth} min={220} max={560} label="Width of the left panels" initial={LAYOUT.left} />
     <section class="viewport-area">
       <div class="viewport" bind:this={container}></div>
       <Legend />
@@ -138,12 +144,12 @@
       {/if}
     </section>
     {#if app.selectionPanelOpen}
-      <Splitter orientation="vertical" bind:size={rightWidth} min={240} max={560} invert />
+      <Splitter orientation="vertical" bind:size={rightWidth} min={240} max={560} invert label="Width of the selection panel" initial={LAYOUT.right} />
       <aside class="right"><SelectionPanel /></aside>
     {/if}
   </div>
   {#if app.consoleOpen}
-    <Splitter orientation="horizontal" bind:size={consoleHeight} min={80} max={600} invert />
+    <Splitter orientation="horizontal" bind:size={consoleHeight} min={80} max={600} invert label="Console height" initial={LAYOUT.console} />
     <ConsolePanel />
   {/if}
   <StatusBar />

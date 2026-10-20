@@ -1,9 +1,25 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
+  import { SHAPE_LABELS, fieldValues } from '../viewer/coloring';
 
   const session = $derived(app.session);
   const visible = $derived(app.objects.filter((o) => app.visibility[o.id]));
   const elements = $derived(visible.reduce((sum, o) => sum + o.info.num_elements, 0));
+  /** The element under the pointer. */
+  const hoverInfo = $derived.by(() => {
+    const h = app.hover;
+    if (!h) return null;
+    const m = app.meshes[h.objectId];
+    if (!m || h.cell >= m.numCells) return null;
+    const level = m.fields.find((f) => f.name === 'level')?.values;
+    return {
+      object: app.object(h.objectId)?.name ?? '',
+      cell: h.cell,
+      tree: fieldValues(m, 'tree_id')[h.cell],
+      level: level ? level[h.cell] : null,
+      shape: SHAPE_LABELS[m.cellTypes[h.cell]],
+    };
+  });
   const modeLabel = $derived({ rotate: 'Rotate', pan: 'Pan', zoom: 'Zoom', select: 'Select' }[app.mode]);
 </script>
 
@@ -27,6 +43,11 @@
   <span class="sep"></span>
   <span class="num">{visible.length} visible · {elements.toLocaleString()} elements</span>
   {#if app.selection.cells.length > 0}<span class="num">{app.selection.cells.length.toLocaleString()} selected</span>{/if}
+  {#if hoverInfo}
+    <span class="hover num">
+      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}
+    </span>
+  {/if}
   <span class="spacer"></span>
   <span>Mode: <strong>{modeLabel}</strong></span>
   {#if app.status}<span class="muted">{app.status.server.hostname}</span>{/if}
@@ -44,6 +65,12 @@
     color: var(--text-2);
     font-size: var(--fs-sm);
     white-space: nowrap;
+  }
+  .hover {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
   }
   .session {
     display: flex;

@@ -142,14 +142,14 @@
 
 <style>
   .pipeline {
-    flex: 0 1 auto;
-    max-height: 45%;
-    min-height: 120px;
+    flex: none;
+    height: var(--pipeline, 180px);
     display: flex;
     flex-direction: column;
     border-bottom: 1px solid var(--border);
   }
   ul {
+    min-height: 0;
     margin: 0;
     padding: 0 4px 8px;
     list-style: none;
