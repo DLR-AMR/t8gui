@@ -464,6 +464,8 @@ class AppState {
       wire: css('--mesh-wire'),
       selection: css('--mesh-selection'),
       axisLabel: css('--axis-label'),
+      backgroundTop: css('--viewport-top'),
+      backgroundBottom: css('--viewport-bottom'),
     };
   }
 

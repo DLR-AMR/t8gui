@@ -37,9 +37,11 @@
 
   <h4>Crash report</h4>
   {#if session?.crash_report}
+    <input class="mono path" type="text" readonly value={session.crash_report} aria-label="Crash report directory" />
     <p>
-      <span class="mono path">{session.crash_report}</span>
-      · <a href={api.reportUrl(session.crash_report)} download>Download report.md</a>
+      <a href={api.reportUrl(session.crash_report)} download>Download report.md</a> and attach it to a
+      <a href={api.issueUrl} target="_blank" rel="noreferrer">new issue</a>, or the zipped directory if it has a files
+      folder.
     </p>
   {:else}
     <p class="muted">No crash report was written (the console shows why).</p>
@@ -74,9 +76,10 @@
     overflow: auto;
   }
   .path {
-    color: var(--text);
-    word-break: break-all;
-    user-select: all;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 6px;
   }
   a {
     color: var(--accent-strong);

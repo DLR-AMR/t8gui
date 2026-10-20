@@ -23,6 +23,9 @@ export interface ViewerCallbacks {
 
 export interface ViewerTheme extends ThemeColors {
   axisLabel: string;
+  /** Colors of the viewport's background gradient, which is drawn by the page behind the transparent canvas. */
+  backgroundTop: string;
+  backgroundBottom: string;
 }
 
 interface Drag {
@@ -349,10 +352,23 @@ export class Viewer {
     renderer.setViewport(0, 0, size.x, size.y);
   }
 
-  /** Render the current view into a PNG. */
+  /** Render the current view into a PNG, on the viewport's background. */
   screenshot(): Promise<Blob | null> {
     this.render();
-    return new Promise((resolve) => this.renderer.domElement.toBlob(resolve, 'image/png'));
+    const view = this.renderer.domElement;
+    const image = document.createElement('canvas');
+    image.width = view.width;
+    image.height = view.height;
+    const context = image.getContext('2d');
+    if (!context) return Promise.resolve(null);
+    const background = context.createLinearGradient(0, 0, 0, image.height);
+    background.addColorStop(0, this.theme.backgroundTop);
+    background.addColorStop(1, this.theme.backgroundBottom);
+    context.fillStyle = background;
+    context.fillRect(0, 0, image.width, image.height);
+    // Right after render(): the drawing buffer is not preserved until the next frame.
+    context.drawImage(view, 0, 0);
+    return new Promise((resolve) => image.toBlob(resolve, 'image/png'));
   }
 
   // ---- Picking ---------------------------------------------------------------------------------------

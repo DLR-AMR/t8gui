@@ -25,15 +25,20 @@
 
 <Modal title="Report a problem" width="560px" onclose={close}>
   {#if path}
-    <p>The report is in <span class="mono path">{path}</span>.</p>
-    <p><a href={api.reportUrl(path)} download>Download report.md</a></p>
+    <p>The report is in this directory:</p>
+    <input class="mono path" type="text" readonly value={path} aria-label="Report directory" />
+    <p>
+      <a href={api.reportUrl(path)} download>Download report.md</a> and attach it to a
+      <a href={api.issueUrl} target="_blank" rel="noreferrer">new issue</a>, or the zipped directory if it has a files
+      folder.
+    </p>
   {:else}
     <p class="muted">
       For a problem that did not crash t8code, such as a mesh that looks wrong. Like a crash report, the report has the
       versions, the pipeline with a script that replays it and the log of all ranks, and also a screenshot of the view.
     </p>
     <!-- svelte-ignore a11y_autofocus -->
-    <textarea bind:value={description} rows="6" placeholder="What is wrong?" aria-label="What is wrong?" autofocus></textarea>
+    <textarea bind:value={description} rows="6" placeholder="What is wrong? (optional)" aria-label="What is wrong? (optional)" autofocus></textarea>
   {/if}
   {#snippet footer()}
     <button class="btn" onclick={close}>Close</button>
@@ -46,6 +51,9 @@
 <style>
   p {
     margin: 0 0 10px;
+  }
+  textarea::placeholder {
+    color: var(--muted);
   }
   textarea {
     display: block;
@@ -62,9 +70,10 @@
     outline-offset: 1px;
   }
   .path {
-    color: var(--text);
-    word-break: break-all;
-    user-select: all;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 10px;
   }
   a {
     color: var(--accent-strong);
