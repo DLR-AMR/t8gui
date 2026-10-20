@@ -48,11 +48,21 @@
   }
 
   async function remove(object: PipelineObject) {
-    const descendants = app.objects.filter((o) => o.parent === object.id).length;
-    const message = descendants
-      ? `Delete "${object.name}" and everything derived from it?`
-      : `Delete "${object.name}"?`;
-    if (confirm(message)) await app.remove(object.id);
+    let derived = 0;
+    for (let parents = [object.id]; parents.length > 0; ) {
+      const children = app.objects.filter((o) => parents.includes(o.parent)).map((o) => o.id);
+      derived += children.length;
+      parents = children;
+    }
+    const ok = await app.confirm({
+      title: `Delete ${object.name}?`,
+      message: derived
+        ? `The ${derived === 1 ? 'object' : `${derived} objects`} derived from it will be deleted too.`
+        : 'It is removed from the pipeline and from t8code.',
+      action: 'Delete',
+      danger: true,
+    });
+    if (ok) await app.remove(object.id);
   }
 
   function count(object: PipelineObject) {

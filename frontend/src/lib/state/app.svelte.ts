@@ -9,7 +9,18 @@ import { defaultDisplay, type DisplaySettings } from '../viewer/display';
 import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
-export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'partition' | 'adapt' | 'about' | 'report' | null;
+export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'partition' | 'adapt' | 'about' | 'report' | 'confirm' | null;
+
+/** A question for the themed confirmation dialog (see AppState.confirm). */
+export interface ConfirmRequest {
+  title: string;
+  message: string;
+  /** Label of the button that agrees. */
+  action: string;
+  /** The action destroys something: its button is red. */
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
 
 export interface Notice {
   id: number;
@@ -68,6 +79,7 @@ class AppState {
   openDirectory = $state<string>(load('t8gui.openDirectory', ''));
   dialog = $state<DialogName>(null);
   dialogContext = $state<Record<string, unknown>>({});
+  confirmation = $state.raw<ConfirmRequest | null>(null);
   notices = $state<Notice[]>([]);
   private noticeTimers = new Map<number, number>();
 
@@ -468,6 +480,14 @@ class AppState {
   openDialog(name: DialogName, context: Record<string, unknown> = {}) {
     this.dialogContext = context;
     this.dialog = name;
+  }
+
+  /** Ask in a dialog; resolves to true if the user agrees. */
+  confirm(request: Omit<ConfirmRequest, 'resolve'>): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.confirmation = { ...request, resolve };
+      this.dialog = 'confirm';
+    });
   }
 
   viewerTheme(): ViewerTheme {

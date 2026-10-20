@@ -1,6 +1,6 @@
 <script lang="ts">
   import { X } from '@lucide/svelte';
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
 
   interface Props {
     title: string;
@@ -11,10 +11,43 @@
   }
   let { title, width = '520px', onclose, children, footer }: Props = $props();
 
+  const FOCUSABLE = 'button, [href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"])';
+  let box: HTMLDivElement;
+  /** Focus goes back here when the dialog closes (read before the dialog's own fields take focus). */
+  const opener = document.activeElement as HTMLElement | null;
+
+  /** What can take focus in the dialog, in order. */
+  function focusable() {
+    return [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null);
+  }
+
+  onMount(() => {
+    // Start in the first field, else on the first button of the footer (Cancel, never a destructive action).
+    if (!box.contains(document.activeElement)) {
+      const items = focusable();
+      (items.find((e) => e.closest('.body') && e.matches('input, select, textarea')) ?? items.find((e) => e.closest('footer')) ?? items[0])?.focus();
+    }
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  });
+
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && onclose) {
       event.stopPropagation();
       onclose();
+    } else if (event.key === 'Tab') {
+      // Keep the keyboard inside the dialog.
+      const items = focusable();
+      if (items.length === 0) return;
+      const inside = box.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === items[0])) {
+        event.preventDefault();
+        items[items.length - 1].focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === items[items.length - 1])) {
+        event.preventDefault();
+        items[0].focus();
+      }
     }
   }
 </script>
@@ -22,7 +55,7 @@
 <svelte:window onkeydown={keydown} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose?.()}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label={title} style:width>
+  <div class="modal" role="dialog" aria-modal="true" aria-label={title} style:width bind:this={box}>
     <header>
       <h2>{title}</h2>
       {#if onclose}

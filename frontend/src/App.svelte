@@ -20,6 +20,7 @@
   import AdaptDialog from './lib/ui/dialogs/AdaptDialog.svelte';
   import AboutDialog from './lib/ui/dialogs/AboutDialog.svelte';
   import ReportDialog from './lib/ui/dialogs/ReportDialog.svelte';
+  import ConfirmDialog from './lib/ui/dialogs/ConfirmDialog.svelte';
   import AuthOverlay from './lib/ui/AuthOverlay.svelte';
   import { busyLabel } from './lib/ui/labels';
 
@@ -157,6 +158,7 @@
 {#if app.dialog === 'adapt'}<AdaptDialog />{/if}
 {#if app.dialog === 'about'}<AboutDialog />{/if}
 {#if app.dialog === 'report'}<ReportDialog />{/if}
+{#if app.dialog === 'confirm'}<ConfirmDialog />{/if}
 {#if app.authRequired}<AuthOverlay />{/if}
 <Notices />
 
