@@ -135,6 +135,7 @@ t8gui_session::status () const
   if (current == state::running && hello_reply.is_object ()) {
     s["t8code_version"] = hello_reply.value ("t8code_version", "");
     s["t8code_debug"] = hello_reply.value ("t8code_debug", false);
+    s["libraries"] = hello_reply.value ("libraries", nlohmann::json::array ());
     s["capabilities"] = hello_reply.value ("capabilities", nlohmann::json::object ());
     s["hostname"] = hello_reply.value ("hostname", "");
     s["pids"] = hello_reply.value ("pids", nlohmann::json::array ());

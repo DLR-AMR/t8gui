@@ -235,7 +235,16 @@ t8gui_app::status ()
                { "mpi", config.mpi_flavor },
                { "locations", files->locations () },
                { "max_upload_mb", config.max_upload_mb },
-               { "max_elements", config.max_elements } } },
+               { "max_elements", config.max_elements },
+               { "libraries",
+                 { { { "name", "cpp-httplib" },
+                     { "version", CPPHTTPLIB_VERSION },
+                     { "url", "https://github.com/yhirose/cpp-httplib" } },
+                   { { "name", "nlohmann/json" },
+                     { "version", std::to_string (NLOHMANN_JSON_VERSION_MAJOR) + "."
+                                    + std::to_string (NLOHMANN_JSON_VERSION_MINOR) + "."
+                                    + std::to_string (NLOHMANN_JSON_VERSION_PATCH) },
+                     { "url", "https://github.com/nlohmann/json" } } } } } },
            { "session", session->status () },
            { "objects", objects_copy } };
 }

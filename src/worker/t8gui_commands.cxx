@@ -26,6 +26,14 @@
 #include <t8_forest/t8_forest_io.h>
 #include <t8_misc/t8_version.h>
 #include <t8_vtk/t8_vtk_writer.h>
+#include <p4est_base.h>
+
+#if T8_ENABLE_VTK
+#include <vtkVersion.h>
+#endif
+#if T8_ENABLE_OCC
+#include <Standard_Version.hxx>
+#endif
 
 #include <algorithm>
 #include <set>
@@ -65,6 +73,34 @@ t8code_version ()
     version += "-" + point;
   }
   return version;
+}
+
+/** The libraries this worker is linked against, with the versions it was built with, for the About dialog. */
+t8gui_json
+linked_libraries ()
+{
+  char mpi_version[MPI_MAX_LIBRARY_VERSION_STRING] = "";
+  int mpi_length = 0;
+  MPI_Get_library_version (mpi_version, &mpi_length);
+  std::string mpi (mpi_version);
+  mpi = mpi.substr (0, mpi.find ('\n'));
+  t8gui_json libraries = t8gui_json::array ();
+  libraries.push_back (
+    { { "name", "t8code" }, { "version", t8code_version () }, { "url", "https://github.com/DLR-AMR/t8code" } });
+  libraries.push_back (
+    { { "name", "libsc" }, { "version", sc_version () }, { "url", "https://github.com/cburstedde/libsc" } });
+  libraries.push_back (
+    { { "name", "p4est" }, { "version", p4est_version () }, { "url", "https://github.com/cburstedde/p4est" } });
+  libraries.push_back ({ { "name", "MPI" }, { "version", mpi }, { "url", "" } });
+#if T8_ENABLE_VTK
+  libraries.push_back (
+    { { "name", "VTK" }, { "version", vtkVersion::GetVTKVersion () }, { "url", "https://vtk.org" } });
+#endif
+#if T8_ENABLE_OCC
+  libraries.push_back (
+    { { "name", "OpenCASCADE" }, { "version", OCC_VERSION_STRING }, { "url", "https://dev.opencascade.org" } });
+#endif
+  return libraries;
 }
 
 struct log_level_entry
@@ -139,6 +175,7 @@ hello (t8gui_worker &worker)
            { "t8gui_version", T8GUI_VERSION },
            { "t8code_version", t8code_version () },
            { "t8code_debug", t8gui_t8code_debug },
+           { "libraries", linked_libraries () },
            { "mpi_size", worker.size },
            { "pids", pids },
            { "hostname", hostname },

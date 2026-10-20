@@ -3,6 +3,13 @@
 export type Eclass = 'vertex' | 'line' | 'quad' | 'triangle' | 'hex' | 'tet' | 'prism' | 'pyramid';
 export const ECLASS_NAMES: Eclass[] = ['vertex', 'line', 'quad', 'triangle', 'hex', 'tet', 'prism', 'pyramid'];
 
+/** A library t8gui is built with; `url` is empty if there is no single home page. */
+export interface Library {
+  name: string;
+  version: string;
+  url: string;
+}
+
 export interface ServerInfo {
   version: string;
   hostname: string;
@@ -14,6 +21,7 @@ export interface ServerInfo {
   locations: { path: string; label: string; kind: 'start' | 'home' | 'root' | 'uploads' }[];
   max_upload_mb: number;
   max_elements: number;
+  libraries: Library[];
 }
 
 export type SessionState = 'stopped' | 'starting' | 'running' | 'crashed';
@@ -36,6 +44,7 @@ export interface SessionStatus {
   crash_output?: string;
   t8code_version?: string;
   t8code_debug?: boolean;
+  libraries?: Library[];
   capabilities?: { vtk: boolean; occ: boolean; subelements: boolean };
   hostname?: string;
   pids?: number[];
