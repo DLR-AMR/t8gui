@@ -40,7 +40,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - **Fields:** refinement level, tree, MPI rank, element shape, element id (the space-filling-curve order) or volume.
   - **Neighbor-distinct coloring:** touching trees, ranks or elements never share a color.
   - **Palettes:** categorical colors come from a palette checked for color-vision deficiencies, and the sequential maps are perceptually uniform.
-  - **Legend:** shown in the viewport for the active object.
+  - **Legend:** shown in the viewport for the active object; drag it to move it, drag its top-left corner to resize it, double-click to put it back. Marks on a range bar show where its labeled values lie.
 - **Mouse:**
   - A rotate / pan / zoom / select toggle (keys R/P/Z/S) changes what the left button does. The middle button always pans, and the right button and wheel always zoom.
   - Double-click rotates about an element.

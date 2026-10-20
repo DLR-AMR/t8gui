@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
-import { distinctColoring } from './coloring';
+import { distinctColoring, legendTicks } from './coloring';
 import { HARD_CONFLICTS } from './colormaps';
 import { decodePayload } from '../api/payload';
 
@@ -136,5 +136,26 @@ describe('decodePayload', () => {
     expect(Array.from(mesh.points)).toEqual(Array.from(points));
     expect(Array.from(mesh.offsets)).toEqual([0, 2]);
     expect(mesh.object).toBe(3);
+  });
+});
+
+describe('legendTicks', () => {
+  it('marks both ends and round values between them', () => {
+    expect(legendTicks(0, 1, 6)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => ({ value: v, at: v })));
+    expect(legendTicks(0.13, 0.97, 4).map((t) => t.value)).toEqual([0.13, 0.5, 0.97]);
+  });
+  it('leaves room for the labels', () => {
+    const ticks = legendTicks(-3.7, 41.2, 3);
+    expect(ticks.length).toBeLessThanOrEqual(3);
+    for (let i = 1; i < ticks.length; i++) expect(ticks[i].at - ticks[i - 1].at).toBeGreaterThanOrEqual(1 / 2);
+  });
+  it('marks only whole numbers of discrete fields', () => {
+    expect(legendTicks(0, 3, 8, { integer: true }).map((t) => t.value)).toEqual([0, 1, 2, 3]);
+  });
+  it('places values logarithmically', () => {
+    expect(legendTicks(1e-3, 10, 6, { log: true })).toEqual([1e-3, 1e-2, 1e-1, 1, 10].map((v, i) => ({ value: v, at: i / 4 })));
+  });
+  it('marks a single value in the middle', () => {
+    expect(legendTicks(2, 2, 5)).toEqual([{ value: 2, at: 0.5 }]);
   });
 });

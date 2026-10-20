@@ -228,6 +228,43 @@ export interface Legend {
   logScale?: boolean;
 }
 
+/** A value marked on a legend bar, \a at from 0 (left end) to 1 (right end). */
+export interface LegendTick {
+  value: number;
+  at: number;
+}
+
+/** The marks of a colormap bar from \a lo to \a hi: both ends, and round values between them that leave room for
+ * labels, at most \a maxTicks in all. \a integer allows only whole numbers between the ends (discrete fields); \a log
+ * places the values on a logarithmic bar (lo > 0) and marks powers of ten when the range spans a decade. */
+export function legendTicks(lo: number, hi: number, maxTicks: number, { integer = false, log = false } = {}): LegendTick[] {
+  if (!(hi > lo)) return [{ value: lo, at: 0.5 }];
+  const t = (v: number) => (log ? Math.log10(v) : v);
+  const tlo = t(lo);
+  const span = t(hi) - tlo;
+  const count = Math.max(2, maxTicks);
+  const inner: number[] = [];
+  if (log && span >= 1) {
+    for (let k = Math.ceil(tlo); k <= t(hi); k++) inner.push(10 ** k);
+  } else {
+    const raw = (hi - lo) / (count - 1);
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const mantissa = raw / power;
+    let step = (mantissa <= 1 ? 1 : mantissa <= 2 ? 2 : mantissa <= 5 ? 5 : 10) * power;
+    if (integer) step = Math.max(1, step);
+    for (let k = Math.ceil(lo / step); k * step <= hi; k++) inner.push(Number((k * step).toPrecision(12)));
+  }
+  // Labels are centered on their marks and need 1 / (count - 1) of the bar each.
+  const gap = (1 - 1e-9) / (count - 1);
+  const ticks: LegendTick[] = [{ value: lo, at: 0 }];
+  for (const value of inner) {
+    const at = (t(value) - tlo) / span;
+    if (at - ticks[ticks.length - 1].at >= gap && 1 - at >= gap) ticks.push({ value, at });
+  }
+  ticks.push({ value: hi, at: 1 });
+  return ticks;
+}
+
 export interface ColoringResult {
   rgba: Uint8Array;
   legend: Legend;
