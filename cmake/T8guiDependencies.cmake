@@ -91,12 +91,18 @@ set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT
 option (T8GUI_T8CODE_ENABLE_VTK "Build the fetched t8code with VTK (enables the VTK reader)" OFF)
 option (T8GUI_T8CODE_ENABLE_OCC "Build the fetched t8code with OpenCASCADE (enables CAD geometry)" OFF)
 
+# License files of the C++ libraries that are fetched and linked into the binaries, as "name=path". The web
+# interface build collects them into the licenses.txt of the UI (frontend/CMakeLists.txt). An installed t8code
+# (SYSTEM) brings its own license.
+set (T8GUI_LICENSE_FILES "")
+
 # ---- nlohmann/json (server and worker) ----
 if (T8GUI_BUILD_SERVER OR T8GUI_BUILD_WORKER)
   FetchContent_Declare (nlohmann_json
     URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
     URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
   FetchContent_MakeAvailable (nlohmann_json)
+  list (APPEND T8GUI_LICENSE_FILES "nlohmann/json=${nlohmann_json_SOURCE_DIR}/LICENSE.MIT")
 endif ()
 
 # ---- cpp-httplib (server) ----
@@ -111,6 +117,7 @@ if (T8GUI_BUILD_SERVER)
     URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.61.0.tar.gz
     URL_HASH SHA256=f03bdb0bee4911d6db0335bc103f0f441ae70c527e993c1f4b3f177586b042d3)
   FetchContent_MakeAvailable (httplib)
+  list (APPEND T8GUI_LICENSE_FILES "cpp-httplib=${httplib_SOURCE_DIR}/LICENSE")
 endif ()
 
 # ---- t8code (worker) ----
@@ -154,6 +161,8 @@ if (T8GUI_BUILD_WORKER)
       GIT_SHALLOW ${t8gui_t8code_shallow}
       SOURCE_SUBDIR t8gui-populate-only)
     FetchContent_MakeAvailable (t8code)
+    list (APPEND T8GUI_LICENSE_FILES "t8code=${t8code_SOURCE_DIR}/COPYING" "libsc=${FETCHCONTENT_BASE_DIR}/sc-src/COPYING"
+          "p4est=${FETCHCONTENT_BASE_DIR}/p4est-src/COPYING")
     # t8code fetches libsc, p4est and googletest shallow at pinned commits. A shallow clone of a commit only works
     # while the commit is a branch tip, so declare them non-shallow first; the first declaration wins.
     file (READ "${t8code_SOURCE_DIR}/cmake/thirdparty.json" t8gui_thirdparty_json)

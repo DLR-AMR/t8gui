@@ -53,7 +53,7 @@
     </tbody>
   </table>
   <h4>Built with</h4>
-  <p class="muted">t8gui stands on the work of these projects. Thank you!</p>
+  <p class="muted">t8gui stands on the work of these projects. Thank you! Their <a href="licenses.txt" target="_blank">license texts</a>.</p>
   {@render credits([...linked, ...runtimePackages])}
   <details>
     <summary class="muted">Tools that build and test the web interface</summary>

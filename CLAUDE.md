@@ -160,6 +160,23 @@ cd frontend && npm run check && npm test
 - Prefer the simplest portable standard C++ solution over compiler-specific code
 - Never mangle several pieces of information into one odd datatype; give each its own documented field
 
+## Licenses of Libraries
+
+t8gui is GPL-2.0-or-later. **Before you add a library** (C++ via FetchContent or find_package, or an npm package):
+
+- **Check its license** against GPL-2.0-or-later. MIT, BSD, ISC, LGPL and GPL-2.0-or-later are fine. Apache-2.0 only
+  works in the browser bundle if the combined work may be GPL-3, so ask first. GPL-3-only, AGPL, "non-commercial"
+  or unknown licenses clash: don't add them; ask.
+- **Tell the user** the name, version and license of every new library when you add it.
+- **Credit it.** CMake dependencies must add their license file to `T8GUI_LICENSE_FILES` (`cmake/T8guiDependencies.cmake`),
+  and the worker or server reports its version in `libraries` (`src/worker/t8gui_commands.cxx`,
+  `src/server/t8gui_http.cxx`). npm packages in `package.json` are picked up by themselves (`lib/credits.ts`,
+  `licenses()` in `frontend/vite.config.ts`). Then check that the About dialog and `THIRD_PARTY_LICENSES.txt` list it.
+
+## Style
+
+UI look, tokens, components and wording are in [STYLE.md](STYLE.md). Follow it for every UI change.
+
 ## Problem Solving
 
 When stuck or confused:
