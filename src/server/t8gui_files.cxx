@@ -20,6 +20,7 @@
 #include "t8gui_process.hxx"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -169,17 +170,10 @@ sniff_msh (std::istream &in, const std::string &version, nlohmann::json &msh)
 
 }  // namespace
 
-t8gui_files::t8gui_files (std::vector<std::string> roots, std::string session_dir_in, std::string gmsh,
-                          t8gui_events &events_in)
-  : session_dir (std::move (session_dir_in)), gmsh_path (std::move (gmsh)), events (events_in)
+t8gui_files::t8gui_files (std::string session_dir_in, std::string gmsh, t8gui_events &events_in)
+  : start_dir (fs::current_path ().string ()), session_dir (std::move (session_dir_in)), gmsh_path (std::move (gmsh)),
+    events (events_in)
 {
-  for (const std::string &root : roots) {
-    std::error_code ec;
-    const fs::path canonical = fs::canonical (root, ec);
-    if (!ec && fs::is_directory (canonical)) {
-      data_roots.push_back (canonical.string ());
-    }
-  }
   fs::create_directories (fs::path (session_dir) / "uploads");
   fs::create_directories (fs::path (session_dir) / "converted");
   fs::create_directories (fs::path (session_dir) / "exports");
@@ -213,35 +207,32 @@ t8gui_files::resolve (const std::string &path, std::string &resolved, std::strin
     error = "empty path";
     return false;
   }
+  /* A relative path would depend on the server's working directory, which the browser does not know. */
+  if (!fs::path (path).is_absolute ()) {
+    error = "not an absolute path: " + path;
+    return false;
+  }
   std::error_code ec;
-  /* weakly_canonical resolves symlinks of the existing part, so a link cannot lead out of a root. */
   const fs::path canonical = fs::weakly_canonical (fs::path (path), ec);
   if (ec) {
     error = "invalid path " + path;
     return false;
   }
-  const std::string candidate = canonical.string ();
-  std::vector<std::string> allowed = data_roots;
-  allowed.push_back (fs::weakly_canonical (session_dir).string ());
-  for (const std::string &root : allowed) {
-    if (candidate == root
-        || (candidate.size () > root.size () && candidate.compare (0, root.size (), root) == 0
-            && (root.back () == '/' || candidate[root.size ()] == '/'))) {
-      resolved = candidate;
-      return true;
-    }
-  }
-  error = "access to " + path + " is not allowed (outside the data directories; see --data-dir)";
-  return false;
+  resolved = canonical.string ();
+  return true;
 }
 
 nlohmann::json
-t8gui_files::roots () const
+t8gui_files::locations () const
 {
   nlohmann::json list = nlohmann::json::array ();
-  for (const std::string &root : data_roots) {
-    list.push_back ({ { "path", root }, { "label", fs::path (root).filename ().string () }, { "kind", "data" } });
+  list.push_back (
+    { { "path", start_dir }, { "label", fs::path (start_dir).filename ().string () }, { "kind", "start" } });
+  const char *home = std::getenv ("HOME");
+  if (home != nullptr && *home != '\0' && fs::path (home) != fs::path (start_dir)) {
+    list.push_back ({ { "path", home }, { "label", "Home" }, { "kind", "home" } });
   }
+  list.push_back ({ { "path", "/" }, { "label", "Computer" }, { "kind", "root" } });
   list.push_back (
     { { "path", (fs::path (session_dir) / "uploads").string () }, { "label", "Uploads" }, { "kind", "uploads" } });
   return list;
@@ -255,13 +246,22 @@ t8gui_files::list (const std::string &path, nlohmann::json &result, std::string 
     return false;
   }
   std::error_code ec;
+  if (!fs::exists (dir, ec)) {
+    error = path + " does not exist";
+    return false;
+  }
   if (!fs::is_directory (dir, ec)) {
     error = path + " is not a directory";
     return false;
   }
+  /* Without the permission to read the directory, show that instead of an empty directory. */
+  fs::directory_iterator iterator (dir, ec);
+  if (ec) {
+    error = "cannot read " + dir + ": " + ec.message ();
+    return false;
+  }
   nlohmann::json entries = nlohmann::json::array ();
-  for (const fs::directory_entry &entry :
-       fs::directory_iterator (dir, fs::directory_options::skip_permission_denied, ec)) {
+  for (const fs::directory_entry &entry : iterator) {
     const std::string name = entry.path ().filename ().string ();
     if (name.empty () || name[0] == '.') {
       continue;

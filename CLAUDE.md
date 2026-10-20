@@ -164,7 +164,7 @@ When stuck or confused:
 ## Development Commands
 
 - **Configure:** `cmake -S . -B build -G Ninja`. Release is the default; keep it, because a Debug t8code is about ten times slower (the status bar warns about it).
-- **Run:** `./build/t8gui --data-dir <dir>`, then open the printed link.
+- **Run:** `./build/t8gui`, then open the printed link. The Open dialog starts in the current directory.
 - **Frontend with hot reload:** `./build/t8gui --token dev --port 8080`, then `cd frontend && T8GUI_TOKEN=dev npm run dev`.
 - **Worker without the server:**
   - `build/src/worker/t8gui-worker --script <commands.json>` prints one `T8GUI_REPLY` line per command.

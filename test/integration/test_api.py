@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 TOKEN = "integration-test-token"
@@ -130,7 +131,7 @@ def main():
     reports = tempfile.mkdtemp(prefix="t8gui-test-reports-")
     server = subprocess.Popen(
         [args.server, "--port", str(port), "--strict-port", "--token", TOKEN, "--worker", args.worker,
-         "--data-dir", os.path.abspath(args.data), "--max-np", "4", "--report-dir", reports],
+         "--max-np", "4", "--report-dir", reports],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     client = Client(f"http://127.0.0.1:{port}")
     rank_pids = []
@@ -169,8 +170,19 @@ def main():
         msh = client.command("cmesh.msh", path=os.path.join(os.path.abspath(args.data),
                                                             "circlesquare_hybrid_hole.msh"))
         check(msh["info"]["num_trees"] == 196, "Gmsh file is read")
-        _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.msh", "args": {"path": "/etc/passwd"}})
-        check(not reply["ok"] and "not allowed" in reply["error"], "files outside the data directories are refused")
+        _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.msh", "args": {"path": "data/x.msh"}})
+        check(not reply["ok"] and "not an absolute path" in reply["error"], "relative paths are refused")
+
+        _, reply = client.json("GET", "/api/status")
+        kinds = [location["kind"] for location in reply["result"]["server"]["locations"]]
+        check(kinds[0] == "start" and "root" in kinds and kinds[-1] == "uploads", "file browser locations")
+        data_dir = os.path.abspath(args.data)
+        _, reply = client.json("GET", "/api/fs/list?path=" + urllib.parse.quote(data_dir))
+        names = [entry["name"] for entry in reply["result"]["entries"]] if reply["ok"] else []
+        check("circlesquare_hybrid_hole.msh" in names and reply["result"]["parent"] == os.path.dirname(data_dir),
+              "a directory is listed with its parent")
+        _, reply = client.json("GET", "/api/fs/list?path=/")
+        check(reply["ok"] and reply["result"]["parent"] is None, "/ has no parent")
 
         _, before = client.json("GET", "/api/objects")
         counts = [o["info"]["num_elements"] for o in before["result"]]
@@ -253,7 +265,6 @@ def main():
 
         # Optional t8code features: VTK files and CAD geometry are read when t8code has them, refused otherwise.
         capabilities = client.json("GET", "/api/status")[1]["result"]["session"]["capabilities"]
-        data_dir = os.path.abspath(args.data)
         _, reply = client.json("POST", "/api/command",
                                {"cmd": "cmesh.vtk", "args": {"path": os.path.join(data_dir, "test_vtk_tri.vtu")}})
         if capabilities["vtk"]:

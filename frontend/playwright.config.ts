@@ -15,7 +15,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `${server} --port ${port} --strict-port --token e2e --data-dir ../test/data --max-np 4`,
+    command: `${server} --port ${port} --strict-port --token e2e --max-np 4`,
     // Ready when the banner is printed. (Probing the port instead hangs on some WSL setups.)
     wait: { stdout: /Open in your browser/ },
     reuseExistingServer: false,

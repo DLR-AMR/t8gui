@@ -43,7 +43,6 @@ struct t8gui_server_config
   std::string host = "127.0.0.1";
   int port = 8080;
   bool strict_port = false;
-  std::vector<std::string> data_dirs;
   int np = 0; /**< Start the worker right away with this many processes (0: ask in the browser). */
   int max_np = 1;
   std::string launcher;   /**< Launcher template; "{np}" is replaced. "none": run the worker directly. */

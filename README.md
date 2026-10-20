@@ -73,13 +73,13 @@ cmake --install build --prefix ~/.local     # optional
 ## Running
 
 ```sh
-./build/t8gui --data-dir ~/meshes
+./build/t8gui
 ```
 
 **What happens on start:**
 - The server prints a link like `http://127.0.0.1:8080/?token=…`. Open it.
 - The browser asks how many MPI processes t8code should use.
-- The file browser only sees the `--data-dir` directories (default: the current directory) and uploaded files.
+- The Open dialog starts in the directory t8gui was started in. It can open every file that the user running t8gui can read.
 
 **On a remote machine:** run `t8gui` on the cluster or workstation, then forward the port, for example `ssh -L 8080:localhost:8080 host`, and open the printed link locally.
 
@@ -93,6 +93,7 @@ cmake --install build --prefix ~/.local     # optional
 
 **Security:**
 - Every API request needs the token. It is stored in a cookie when you open the link.
+- Whoever has the token can open every file that the user running t8gui can read, so share the link only with people you would give your login to.
 - Requests with foreign `Host` or `Origin` headers are rejected.
 - `.geo` files are gmsh scripts and are only run after you confirm that you trust them.
 

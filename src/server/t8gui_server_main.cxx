@@ -54,7 +54,6 @@ usage ()
     "  --host <addr>          address to listen on (default 127.0.0.1)\n"
     "  --port <n>             port (default 8080; the next free port is used if it is taken)\n"
     "  --strict-port          fail instead of trying the next port\n"
-    "  --data-dir <dir>       directory the file browser may access (repeatable; default: current directory)\n"
     "  --np <n>               start t8code with n processes right away instead of asking in the browser\n"
     "  --max-np <n>           largest number of processes the browser may request (default: number of cores)\n"
     "  --mpi-launcher <cmd>   launcher template, {np} is replaced, e.g. \"srun -n {np}\"; \"none\" runs the worker\n"
@@ -188,9 +187,6 @@ main (int argc, char **argv)
     else if (arg == "--strict-port") {
       config.strict_port = true;
     }
-    else if (arg == "--data-dir") {
-      config.data_dirs.push_back (value ());
-    }
     else if (arg == "--np") {
       config.np = std::atoi (value ().c_str ());
     }
@@ -290,9 +286,6 @@ main (int argc, char **argv)
     config.gmsh = t8gui_find_executable (config.gmsh);
   }
 
-  if (config.data_dirs.empty ()) {
-    config.data_dirs.push_back (fs::current_path ().string ());
-  }
   if (config.report_dir.empty ()) {
     /* Crash reports must outlive the server, so they do not go into its temporary session directory. */
     const char *state_home = std::getenv ("XDG_STATE_HOME");
@@ -333,7 +326,7 @@ main (int argc, char **argv)
   gethostname (hostname, sizeof (hostname) - 1);
   app.hostname = hostname;
   app.cores = static_cast<int> (std::thread::hardware_concurrency ());
-  app.files = std::make_unique<t8gui_files> (config.data_dirs, session_dir, config.gmsh, app.events);
+  app.files = std::make_unique<t8gui_files> (session_dir, config.gmsh, app.events);
 
   t8gui_session_config session_config;
   session_config.worker_path = config.worker;
@@ -377,11 +370,7 @@ main (int argc, char **argv)
   std::printf ("  Open in your browser:  %s\n\n", url.c_str ());
   std::printf ("  worker:   %s\n", config.worker.c_str ());
   std::printf ("  launcher: %s (%s)\n", config.launcher.c_str (), config.mpi_flavor.c_str ());
-  std::printf ("  data:     ");
-  for (const std::string &dir : config.data_dirs) {
-    std::printf ("%s ", dir.c_str ());
-  }
-  std::printf ("\n  gmsh:     %s\n", config.gmsh.empty () ? "not available" : app.files->gmsh_version ().c_str ());
+  std::printf ("  gmsh:     %s\n", config.gmsh.empty () ? "not available" : app.files->gmsh_version ().c_str ());
   std::printf ("  reports:  %s\n", config.report_dir.c_str ());
   if (config.static_dir.empty ()) {
     std::printf ("  web UI:   not built (see INSTALL.md)\n");

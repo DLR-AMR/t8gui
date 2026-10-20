@@ -1,13 +1,18 @@
 <script lang="ts">
-  import { ArrowUp, File as FileIcon, Folder, Upload } from '@lucide/svelte';
+  import { ArrowUp, ChevronRight, File as FileIcon, Folder, HardDrive, House, Pencil, Upload } from '@lucide/svelte';
   import Modal from '../Modal.svelte';
   import { api } from '../../api/client';
   import type { Listing, Sniff } from '../../api/types';
   import { app } from '../../state/app.svelte';
 
-  const roots = $derived(app.status?.server.data_roots ?? []);
+  const locations = $derived(app.status?.server.locations ?? []);
   let listing = $state<Listing | null>(null);
+  let listError = $state('');
   let error = $state('');
+  // The path bar shows clickable folders; the pencil turns it into a text field for typing a path.
+  let editingPath = $state(false);
+  let typedPath = $state('');
+  let crumbBar = $state<HTMLDivElement | null>(null);
   let selected = $state<string | null>(null);
   let sniff = $state<Sniff | null>(null);
   let sniffing = $state(false);
@@ -39,12 +44,51 @@
     (listing?.entries ?? []).filter((e) => showAll || e.type === 'dir' || meshExtensions.some((x) => e.name.toLowerCase().endsWith(x))),
   );
 
-  async function browse(path: string) {
-    error = '';
+  // The location the shown directory lies in: the longest location path that contains it.
+  const currentLocation = $derived.by(() => {
+    const path = listing?.path;
+    if (!path) return null;
+    const inside = locations.filter((l) => path === l.path || path.startsWith(l.path.endsWith('/') ? l.path : l.path + '/'));
+    return inside.reduce<(typeof locations)[number] | null>((best, l) => (!best || l.path.length > best.path.length ? l : best), null);
+  });
+  // Path bar: one button per folder from / down to the shown directory.
+  const crumbs = $derived.by(() => {
+    const parts = (listing?.path ?? '').split('/').filter((p) => p);
+    return [{ name: '/', path: '/' }, ...parts.map((name, i) => ({ name, path: '/' + parts.slice(0, i + 1).join('/') }))];
+  });
+
+  // Long paths scroll sideways; keep the deepest folders in view.
+  $effect(() => {
+    void crumbs;
+    if (crumbBar) crumbBar.scrollLeft = crumbBar.scrollWidth;
+  });
+
+  /** Show the directory \a path. On failure the previous directory stays and the error is shown. */
+  async function browse(path: string): Promise<boolean> {
+    listError = '';
     try {
       listing = await api.list(path);
+      app.setOpenDirectory(listing.path);
+      editingPath = false;
+      return true;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      listError = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  function editPath() {
+    typedPath = listing?.path ?? '';
+    editingPath = true;
+  }
+
+  function pathKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') void browse(typedPath.trim());
+    if (event.key === 'Escape') {
+      // Only leave the text field, not the dialog.
+      event.stopPropagation();
+      editingPath = false;
+      listError = '';
     }
   }
 
@@ -73,7 +117,7 @@
     error = '';
     try {
       const result = await api.upload(main, brep);
-      const uploads = roots.find((r) => r.kind === 'uploads');
+      const uploads = locations.find((l) => l.kind === 'uploads');
       if (uploads) await browse(uploads.path);
       selected = result.path;
       sniff = result.sniff;
@@ -119,8 +163,15 @@
     return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   }
 
+  // Open in the directory shown last; if it is gone, in the directory t8gui was started in.
+  let started = false;
   $effect(() => {
-    if (!listing && roots.length > 0) void browse(roots[0].path);
+    if (started || locations.length === 0) return;
+    started = true;
+    void (async () => {
+      if (app.openDirectory && (await browse(app.openDirectory))) return;
+      await browse(locations[0].path);
+    })();
   });
 </script>
 
@@ -141,12 +192,14 @@
       void upload(e.dataTransfer?.files ?? null);
     }}
   >
-    <nav class="roots">
+    <nav class="locations">
       <h4>Locations</h4>
-      {#each roots as root (root.path)}
-        <button class="root" class:current={listing?.path.startsWith(root.path)} onclick={() => browse(root.path)} title={root.path}>
-          {#if root.kind === 'uploads'}<Upload size={14} />{:else}<Folder size={14} />{/if}
-          {root.label || root.path}
+      {#each locations as location (location.kind)}
+        <button class="location" class:current={currentLocation === location} onclick={() => browse(location.path)} title={location.path}>
+          {#if location.kind === 'uploads'}<Upload size={14} />{:else if location.kind === 'home'}<House size={14} />{:else if location.kind === 'root'}<HardDrive
+              size={14}
+            />{:else}<Folder size={14} />{/if}
+          <span>{location.label || location.path}</span>
         </button>
       {/each}
       <label class="btn upload">
@@ -158,10 +211,22 @@
 
     <div class="files">
       <div class="path">
-        <button class="icon-btn" disabled={!listing?.parent} onclick={() => listing?.parent && browse(listing.parent)} aria-label="Up"><ArrowUp size={15} /></button>
-        <span class="mono" title={listing?.path}>{listing?.path ?? ''}</span>
+        <button class="icon-btn" disabled={!listing?.parent} onclick={() => listing?.parent && browse(listing.parent)} aria-label="Up" title="Parent folder"><ArrowUp size={15} /></button>
+        {#if editingPath}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="typed mono" bind:value={typedPath} onkeydown={pathKeydown} onblur={() => (editingPath = false)} autofocus aria-label="Folder path" spellcheck="false" />
+        {:else}
+          <div class="crumbs" title={listing?.path} bind:this={crumbBar} onwheel={(e) => crumbBar && (crumbBar.scrollLeft += e.deltaY + e.deltaX)}>
+            {#each crumbs as crumb, i (crumb.path)}
+              {#if i > 1}<ChevronRight size={12} class="sep" />{/if}
+              <button class="crumb" class:last={i === crumbs.length - 1} onclick={() => browse(crumb.path)}>{crumb.name}</button>
+            {/each}
+          </div>
+          <button class="icon-btn" onclick={editPath} aria-label="Type a path" title="Type a path"><Pencil size={13} /></button>
+        {/if}
         <label class="all"><input type="checkbox" bind:checked={showAll} /> all files</label>
       </div>
+      {#if listError}<p class="error list-error">{listError}</p>{/if}
       <ul>
         {#each visibleEntries as entry (entry.path)}
           <li>
@@ -269,13 +334,13 @@
     font-weight: 650;
     overflow-wrap: anywhere;
   }
-  .roots {
+  .locations {
     display: flex;
     flex-direction: column;
     gap: 2px;
     overflow-y: auto;
   }
-  .root {
+  .location {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -285,12 +350,14 @@
     background: none;
     text-align: left;
     cursor: pointer;
+  }
+  .location span {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .root:hover,
-  .root.current {
+  .location:hover,
+  .location.current {
     background: var(--panel-2);
   }
   .upload {
@@ -316,13 +383,48 @@
     border-bottom: 1px solid var(--border);
     background: var(--panel-2);
   }
-  .path span {
+  /* Long paths scroll sideways (wheel or touch), without a scrollbar taking up room. */
+  .crumbs {
+    display: flex;
     flex: 1;
-    overflow: hidden;
+    align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    color: var(--text-2);
+  }
+  .crumbs > :global(*) {
+    flex-shrink: 0;
+  }
+  .crumbs :global(.sep) {
+    color: var(--text-2);
+  }
+  .crumb {
+    padding: 2px 4px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
     white-space: nowrap;
-    text-overflow: ellipsis;
-    direction: rtl;
-    text-align: left;
+    cursor: pointer;
+  }
+  .crumb:hover {
+    background: var(--panel-3);
+    color: var(--text);
+  }
+  .crumb.last {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .typed {
+    flex: 1;
+    min-width: 0;
+  }
+  .list-error {
+    margin: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
   }
   .all {
     display: flex;

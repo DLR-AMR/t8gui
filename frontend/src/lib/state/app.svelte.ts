@@ -62,6 +62,8 @@ class AppState {
   perspective = $state(true);
   consoleOpen = $state(load('t8gui.console', false));
   selectionPanelOpen = $state(load('t8gui.selectionPanel', true));
+  /** Directory the Open dialog showed last, so that it opens there again. */
+  openDirectory = $state<string>(load('t8gui.openDirectory', ''));
   dialog = $state<DialogName>(null);
   dialogContext = $state<Record<string, unknown>>({});
   notices = $state<Notice[]>([]);
@@ -432,6 +434,11 @@ class AppState {
   setSelectionPanelOpen(open: boolean) {
     this.selectionPanelOpen = open;
     save('t8gui.selectionPanel', open);
+  }
+
+  setOpenDirectory(path: string) {
+    this.openDirectory = path;
+    save('t8gui.openDirectory', path);
   }
 
   lastNp(): number {

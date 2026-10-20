@@ -285,7 +285,7 @@ t8gui_app::status ()
                { "launcher", config.launcher },
                { "mpi", config.mpi_flavor },
                { "gmsh", files->gmsh_version () },
-               { "data_roots", files->roots () },
+               { "locations", files->locations () },
                { "max_upload_mb", config.max_upload_mb },
                { "max_elements", config.max_elements } } },
            { "session", session->status () },
@@ -453,8 +453,9 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
   });
 
   /* ---- Files ----------------------------------------------------------------------------------------- */
-  server.Get ("/api/fs/roots",
-              [&app] (const httplib::Request &, httplib::Response &res) { send_result (res, app.files->roots ()); });
+  server.Get ("/api/fs/locations", [&app] (const httplib::Request &, httplib::Response &res) {
+    send_result (res, app.files->locations ());
+  });
 
   server.Get ("/api/fs/list", [&app] (const httplib::Request &req, httplib::Response &res) {
     json listing;

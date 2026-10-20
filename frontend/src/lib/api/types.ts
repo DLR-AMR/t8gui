@@ -11,7 +11,8 @@ export interface ServerInfo {
   launcher: string;
   mpi: string;
   gmsh: string;
-  data_roots: { path: string; label: string; kind: 'data' | 'uploads' }[];
+  /** Starting points of the file browser (see t8gui_files::locations). */
+  locations: { path: string; label: string; kind: 'start' | 'home' | 'root' | 'uploads' }[];
   max_upload_mb: number;
   max_elements: number;
 }

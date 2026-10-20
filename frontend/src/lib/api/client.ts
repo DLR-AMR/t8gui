@@ -71,7 +71,7 @@ export const api = {
     return response.arrayBuffer();
   },
 
-  roots: () => request<Status['server']['data_roots']>('GET', '/api/fs/roots'),
+  locations: () => request<Status['server']['locations']>('GET', '/api/fs/locations'),
   list: (path: string) => request<Listing>('GET', `/api/fs/list?path=${encodeURIComponent(path)}`),
   sniff: (path: string) => request<Sniff>('GET', `/api/fs/sniff?path=${encodeURIComponent(path)}`),
   upload(file: File, brep?: File) {

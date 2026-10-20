@@ -17,8 +17,8 @@
 */
 
 /** \file t8gui_files.hxx
- * Server-side file access: the data directories the browser may see, uploads, inspection of mesh files and
- * conversion/meshing with gmsh.
+ * Server-side file access: browsing the file system with the rights of the user running t8gui, uploads,
+ * inspection of mesh files and conversion/meshing with gmsh.
  */
 
 #pragma once
@@ -29,22 +29,21 @@
 
 #include <mutex>
 #include <string>
-#include <vector>
 
 class t8gui_files {
  public:
-  /** \param roots        Directories the browser may browse and open files from.
-   *  \param session_dir  Private directory of this server run (uploads, converted files, exports).
+  /** \param session_dir  Private directory of this server run (uploads, converted files, exports).
    *  \param gmsh         Path of the gmsh executable, or empty if gmsh is not available. */
-  t8gui_files (std::vector<std::string> roots, std::string session_dir, std::string gmsh, t8gui_events &events);
+  t8gui_files (std::string session_dir, std::string gmsh, t8gui_events &events);
 
-  /** Canonicalize \a path and check that it lies inside a data root or the session directory. */
+  /** Canonicalize the absolute \a path, resolving symbolic links. */
   bool
   resolve (const std::string &path, std::string &resolved, std::string &error) const;
 
-  /** The data roots and the upload directory. */
+  /** Starting points of the file browser: [{path, label, kind}] with kind "start" (the directory t8gui was
+   * started in), "home", "root" (/) and "uploads". */
   nlohmann::json
-  roots () const;
+  locations () const;
 
   /** Directory listing: {path, parent, entries: [{name, path, type, size, mtime}]}. */
   bool
@@ -86,7 +85,7 @@ class t8gui_files {
   std::string
   unique_path (const std::string &directory, const std::string &name) const;
 
-  std::vector<std::string> data_roots;
+  std::string start_dir; /**< Working directory at startup, where the file browser opens first. */
   std::string session_dir;
   std::string gmsh_path;
   std::string gmsh_version_string;
