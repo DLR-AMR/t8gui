@@ -56,7 +56,7 @@
     cursor: pointer;
   }
   .tabs button.selected {
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-fg);
     color: var(--text);
     font-weight: var(--fw-strong);
   }

@@ -108,7 +108,7 @@
     color: var(--muted);
   }
   .server .text {
-    color: var(--accent);
+    color: var(--accent-fg);
   }
   .error .text {
     color: var(--danger);

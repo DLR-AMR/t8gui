@@ -143,7 +143,7 @@
   }
   .list button.selected {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-fg);
     font-weight: var(--fw-strong);
   }
   .form {

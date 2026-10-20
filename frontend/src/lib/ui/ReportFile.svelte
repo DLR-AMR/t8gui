@@ -27,6 +27,6 @@
     margin: 0;
   }
   a {
-    color: var(--accent-strong);
+    color: var(--accent-fg);
   }
 </style>

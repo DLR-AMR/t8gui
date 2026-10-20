@@ -172,7 +172,7 @@
     color: var(--muted);
   }
   .eye.on {
-    color: var(--accent);
+    color: var(--accent-fg);
   }
   .kind {
     display: inline-flex;

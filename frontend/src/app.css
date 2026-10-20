@@ -9,15 +9,20 @@
   --border-strong: rgba(11, 11, 11, 0.18);
   --text: #1b1b1a;
   --text-2: #52514e;
-  --muted: #858379;
-  --accent: #2a78d6;
-  --accent-strong: #1c5cab;
+  --muted: #706e67;
+  /* Accent fills (white text on them), their hover, and accent-colored text and icons. */
+  --accent: #226bc4;
+  --accent-hover: #1c5cab;
+  --accent-fg: #226bc4;
   --accent-text: #ffffff;
-  --accent-soft: rgba(42, 120, 214, 0.12);
+  --accent-soft: rgba(34, 107, 196, 0.12);
+  /* Outlines of inputs, selects and buttons: stronger than separators, so controls are recognizable. */
+  --border-control: rgba(11, 11, 11, 0.3);
+  --border-control-hover: rgba(11, 11, 11, 0.45);
   --danger: #c43535;
   --danger-soft: rgba(196, 53, 53, 0.1);
-  --warning: #a86c00;
-  --ok: #0a8f0a;
+  --warning: #8f5c00;
+  --ok: #087a08;
   --viewport-top: #f8f9fa;
   --viewport-bottom: #dadfe5;
   --mesh-edge: #1d2126;
@@ -61,10 +66,13 @@
     --text: #f0efec;
     --text-2: #c3c2b7;
     --muted: #8d8b84;
-    --accent: #3987e5;
-    --accent-strong: #6da7ec;
+    --accent: #2c6fc2;
+    --accent-hover: #2563b0;
+    --accent-fg: #6da7ec;
     --accent-text: #ffffff;
     --accent-soft: rgba(57, 135, 229, 0.2);
+    --border-control: rgba(255, 255, 255, 0.3);
+    --border-control-hover: rgba(255, 255, 255, 0.45);
     --danger: #e66767;
     --danger-soft: rgba(230, 103, 103, 0.14);
     --warning: #e0a32e;
@@ -91,10 +99,13 @@
   --text: #f0efec;
   --text-2: #c3c2b7;
   --muted: #8d8b84;
-  --accent: #3987e5;
-  --accent-strong: #6da7ec;
+  --accent: #2c6fc2;
+  --accent-hover: #2563b0;
+  --accent-fg: #6da7ec;
   --accent-text: #ffffff;
   --accent-soft: rgba(57, 135, 229, 0.2);
+  --border-control: rgba(255, 255, 255, 0.3);
+  --border-control-hover: rgba(255, 255, 255, 0.45);
   --danger: #e66767;
   --danger-soft: rgba(230, 103, 103, 0.14);
   --warning: #e0a32e;
@@ -153,7 +164,7 @@ textarea {
   gap: 6px;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius);
   background: var(--panel);
   cursor: pointer;
@@ -162,6 +173,7 @@ textarea {
 }
 .btn:hover:not(:disabled) {
   background: var(--panel-2);
+  border-color: var(--border-control-hover);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -173,8 +185,8 @@ textarea {
   color: var(--accent-text);
 }
 .btn.primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 .btn.danger {
   color: var(--danger);
@@ -207,7 +219,7 @@ textarea {
 .icon-btn.active {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
+  color: var(--accent-fg);
 }
 .icon-btn:disabled {
   opacity: 0.4;
@@ -221,7 +233,7 @@ select {
   height: var(--control-h);
   min-width: 0;
   padding: 0 8px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius);
   background: var(--panel);
   font-variant-numeric: tabular-nums;
@@ -232,6 +244,12 @@ select:focus-visible,
 .icon-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+input[type='text']:hover:not(:disabled),
+input[type='number']:hover:not(:disabled),
+input[type='search']:hover:not(:disabled),
+select:hover:not(:disabled) {
+  border-color: var(--border-control-hover);
 }
 input[type='range'] {
   accent-color: var(--accent);

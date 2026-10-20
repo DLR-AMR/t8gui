@@ -103,7 +103,7 @@
     padding: 0;
     border: none;
     background: none;
-    color: var(--accent);
+    color: var(--accent-fg);
     cursor: pointer;
   }
 </style>

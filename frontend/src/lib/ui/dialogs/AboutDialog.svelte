@@ -56,6 +56,6 @@
     width: 170px;
   }
   a {
-    color: var(--accent);
+    color: var(--accent-fg);
   }
 </style>
