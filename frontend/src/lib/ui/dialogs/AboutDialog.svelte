@@ -40,9 +40,6 @@
 </Modal>
 
 <style>
-  h4 {
-    margin: 14px 0 6px;
-  }
   table {
     width: 100%;
     border-collapse: collapse;

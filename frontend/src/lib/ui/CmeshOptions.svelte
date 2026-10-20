@@ -26,11 +26,6 @@
 {/if}
 
 <style>
-  h4 {
-    margin: 12px 0 4px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
-  }
   .option {
     display: flex;
     gap: 6px;

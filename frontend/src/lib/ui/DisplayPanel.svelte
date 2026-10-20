@@ -161,11 +161,6 @@
 {/if}
 
 <style>
-  h4 {
-    margin: 14px 0 4px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
-  }
   h4:first-of-type {
     margin-top: 4px;
   }

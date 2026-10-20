@@ -320,8 +320,6 @@
   }
   h4 {
     margin: 0 0 6px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
     overflow-wrap: anywhere;
   }
   .locations {

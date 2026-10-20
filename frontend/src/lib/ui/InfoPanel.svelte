@@ -106,9 +106,6 @@
   h4 {
     display: flex;
     justify-content: space-between;
-    margin: 14px 0 6px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
   }
   .note {
     font-weight: 400;

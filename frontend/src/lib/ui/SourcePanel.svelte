@@ -89,11 +89,6 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  h4 {
-    margin: 14px 0 6px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;

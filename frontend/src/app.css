@@ -238,11 +238,9 @@ select {
   background: var(--panel);
   font-variant-numeric: tabular-nums;
 }
-input:focus-visible,
-select:focus-visible,
-.btn:focus-visible,
-.icon-btn:focus-visible {
-  outline: 2px solid var(--accent);
+/* One focus ring for everything that takes keyboard focus. */
+:where(button, a, input, select, textarea, summary, [tabindex], [role='tab'], [role='treeitem'], [role='separator']):focus-visible {
+  outline: 2px solid var(--accent-fg);
   outline-offset: 1px;
 }
 input[type='text']:hover:not(:disabled),
@@ -278,6 +276,13 @@ label.field > :last-child {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* Subheadings inside panels and dialogs. */
+h4 {
+  margin: 12px 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
 }
 
 .muted {

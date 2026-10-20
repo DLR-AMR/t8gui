@@ -253,11 +253,6 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  h4 {
-    margin: 12px 0 4px;
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-strong);
-  }
   .corners {
     margin: 0;
     padding-left: 22px;
