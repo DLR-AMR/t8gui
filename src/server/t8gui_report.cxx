@@ -406,8 +406,6 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   out << "- **Started with:** `" << crash.value ("launch", "") << "`\n";
   out << "- **Host:** " << server.value ("hostname", "") << ", " << server.value ("cores", 0) << " cores, "
       << machine.sysname << " " << machine.release << " " << machine.machine << "\n";
-  const std::string gmsh = server.value ("gmsh", "");
-  out << "- **gmsh:** " << (gmsh.empty () ? "not available" : gmsh) << "\n\n";
 
   out << "## Command\n\n";
   if (command.is_object ()) {

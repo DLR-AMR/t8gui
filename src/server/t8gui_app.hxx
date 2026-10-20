@@ -53,7 +53,6 @@ struct t8gui_server_config
   std::vector<std::string> allowed_hosts;
   long long max_elements = 50000000;
   long long max_upload_mb = 2048;
-  std::string gmsh;
   std::string log_level = "production";
   std::string report_dir; /**< Crash reports go into subdirectories of this directory. */
   bool open_browser = false;

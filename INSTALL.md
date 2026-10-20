@@ -9,7 +9,7 @@ You don't need a t8code installation: the build downloads t8code (the release or
 **Ubuntu 24.04:**
 
 ```sh
-sudo apt install build-essential cmake ninja-build git python3 zlib1g-dev gmsh \
+sudo apt install build-essential cmake ninja-build git python3 zlib1g-dev \
   libopenmpi-dev openmpi-bin nodejs npm
 ```
 
@@ -18,7 +18,7 @@ This uses Open MPI. Ubuntu 24.04's mpich package does not work: it cannot start 
 **Ubuntu 22.04:**
 
 ```sh
-sudo apt install build-essential cmake ninja-build git python3 zlib1g-dev gmsh curl \
+sudo apt install build-essential cmake ninja-build git python3 zlib1g-dev curl \
   libmpich-dev mpich
 ```
 
@@ -42,7 +42,6 @@ Node.js is only needed for building t8gui, not for running it. Any version from 
 
 ### Notes
 
-- **gmsh** is optional. t8code itself reads only ASCII `.msh` files in format 4.1. t8gui uses gmsh to convert all other `.msh` files and to mesh CAD files (`.step`, `.iges`, `.brep`) and `.stl` files. Without gmsh, everything else works, including the built-in example meshes.
 - **MPICH and Open MPI both installed:** `mpicc` and `mpiexec` then point to Open MPI. To build with MPICH, add `-DMPI_EXECUTABLE_SUFFIX=.mpich` to the first `cmake` command in step 2.
 - **Browser:** t8gui needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 
@@ -158,7 +157,6 @@ Do not set `CMAKE_TLS_VERIFY=0`, which CMake's own error message suggests. It sw
 | A download fails with a certificate error | See [Downloads and certificates](#downloads-and-certificates). |
 | `t8code runs on 1 MPI process(es) instead of 4` | On Ubuntu 24.04, use Open MPI, not mpich (see [step 1](#1-install-the-packages)). Otherwise, the worker was started with the `mpiexec` of another MPI: build again in a new build directory. |
 | `Found MPI_C:` names another MPI than the one you installed | Environment variables like `CMAKE_PREFIX_PATH` or `CMAKE_LIBRARY_PATH`, for example from an active conda environment, make CMake pick another MPI. Unset them and configure in a new build directory. |
-| The start output says `gmsh: not available` | Install gmsh, or pass `--gmsh <path>` if it isn't on the `PATH`. |
 | The printed link uses another port than 8080 | Port 8080 was taken, so t8gui used the next free one. Choose a port with `--port`. |
 | The interface asks for a token | Open the full printed link once. |
 | The 3D view stays empty | The browser needs WebGL 2. Enable hardware acceleration in its settings and check <https://get.webgl.org/webgl2/>. |

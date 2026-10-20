@@ -83,7 +83,6 @@ usage ()
     "  --url-host <name>      host name shown in the printed link (e.g. localhost inside a container)\n"
     "  --max-elements <n>     refuse uniform refinements beyond n elements (default 50000000)\n"
     "  --max-upload-mb <n>    largest upload in MiB (default 2048)\n"
-    "  --gmsh <path>|none     gmsh executable used to convert and mesh files (default: gmsh in PATH)\n"
     "  --log-level <level>    t8code log level: debug, verbose, info, production, essential, error\n"
     "  --report-dir <dir>     where crash reports are written (default: $XDG_STATE_HOME/t8gui/crash-reports or\n"
     "                         ~/.local/state/t8gui/crash-reports)\n"
@@ -239,9 +238,6 @@ main (int argc, char **argv)
     else if (arg == "--max-upload-mb") {
       config.max_upload_mb = std::atoll (value ().c_str ());
     }
-    else if (arg == "--gmsh") {
-      config.gmsh = value ();
-    }
     else if (arg == "--log-level") {
       config.log_level = value ();
     }
@@ -294,16 +290,6 @@ main (int argc, char **argv)
     return EXIT_FAILURE;
   }
 
-  if (config.gmsh.empty ()) {
-    config.gmsh = t8gui_find_executable ("gmsh");
-  }
-  else if (config.gmsh == "none") {
-    config.gmsh.clear ();
-  }
-  else {
-    config.gmsh = t8gui_find_executable (config.gmsh);
-  }
-
   if (config.report_dir.empty ()) {
     /* Crash reports must outlive the server, so they do not go into its temporary session directory. */
     const char *state_home = std::getenv ("XDG_STATE_HOME");
@@ -320,7 +306,7 @@ main (int argc, char **argv)
     config.token.clear ();
   }
 
-  /* Private directory for this run: worker socket, uploads, converted files, exports. */
+  /* Private directory for this run: worker socket, uploads, exports. */
   const char *tmp = std::getenv ("TMPDIR");
   std::string session_template = std::string (tmp != nullptr && *tmp ? tmp : "/tmp") + "/t8gui-XXXXXX";
   if (mkdtemp (session_template.data ()) == nullptr) {
@@ -344,7 +330,7 @@ main (int argc, char **argv)
   gethostname (hostname, sizeof (hostname) - 1);
   app.hostname = hostname;
   app.cores = static_cast<int> (std::thread::hardware_concurrency ());
-  app.files = std::make_unique<t8gui_files> (session_dir, config.gmsh, app.events);
+  app.files = std::make_unique<t8gui_files> (session_dir);
 
   t8gui_session_config session_config;
   session_config.worker_path = config.worker;
@@ -394,7 +380,6 @@ main (int argc, char **argv)
   std::printf ("  Open in your browser:  %s\n\n", url.c_str ());
   std::printf ("  worker:   %s\n", config.worker.c_str ());
   std::printf ("  launcher: %s (%s)\n", config.launcher.c_str (), config.mpi_flavor.c_str ());
-  std::printf ("  gmsh:     %s\n", config.gmsh.empty () ? "not available" : app.files->gmsh_version ().c_str ());
   std::printf ("  reports:  %s\n", config.report_dir.c_str ());
   if (config.static_dir.empty ()) {
     std::printf ("  web UI:   not built (see INSTALL.md)\n");

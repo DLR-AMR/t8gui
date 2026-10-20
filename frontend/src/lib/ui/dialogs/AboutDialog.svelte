@@ -27,7 +27,7 @@
     {#if app.session?.t8code_version}{app.session.t8code_version}{/if}. GPL-2.0-or-later.
   </p>
   <p class="muted">
-    Server {app.status?.server.hostname} · {app.status?.server.mpi} · gmsh {app.status?.server.gmsh || 'not available'}
+    Server {app.status?.server.hostname} · {app.status?.server.mpi}
   </p>
   <h4>Mouse and keyboard</h4>
   <table>

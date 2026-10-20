@@ -155,8 +155,7 @@ code{background:rgba(128,128,128,.2);padding:.1rem .3rem;border-radius:4px;white
 interface, such as <code>frontend/dist</code> in the source directory.</p>
 <p>The API is available under <code>/api</code>.</p></body></html>)HTML";
 
-/** Resolve file paths in a command and convert/mesh files with gmsh where needed. Fills \a request with the
- * command that will be sent to the worker. */
+/** Resolve file paths in a command. Fills \a request with the command that will be sent to the worker. */
 bool
 prepare_command (t8gui_app &app, json &request, std::string &error)
 {
@@ -165,7 +164,7 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
   if (!args.is_object ()) {
     args = json::object ();
   }
-  if (cmd == "cmesh.msh" || cmd == "cmesh.vtk" || cmd == "cmesh.openfoam" || cmd == "cmesh.geometry") {
+  if (cmd == "cmesh.msh" || cmd == "cmesh.vtk" || cmd == "cmesh.openfoam") {
     std::string path;
     if (!args.contains ("path") || !args["path"].is_string ()
         || !app.files->resolve (args["path"].get<std::string> (), path, error)) {
@@ -182,56 +181,9 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
       args["path"] = path;
       return true;
     }
-    if (cmd == "cmesh.geometry") {
-      const int dim = args.value ("dim", 3);
-      /* CAD files keep their geometry if t8code can use it: curved boundaries instead of straight edges. */
-      const std::string extension = fs::path (path).extension ().string ();
-      const bool cad_file = extension == ".brep" || extension == ".step" || extension == ".stp" || extension == ".iges"
-                            || extension == ".igs";
-      const bool occ = app.session->status ().value ("capabilities", json::object ()).value ("occ", false);
-      const bool use_cad = args.value ("use_cad", cad_file && occ);
-      if (use_cad && !(cad_file && occ)) {
-        error = occ ? "CAD geometry can only be kept for .brep, .step and .iges files"
-                    : "CAD geometry needs a t8code built with OpenCASCADE";
-        return false;
-      }
-      std::string meshed;
-      if (!app.files->gmsh_mesh (path, dim, args.value ("mesh_size", 0.0), args.value ("recombine", false), use_cad,
-                                 meshed, error)) {
-        return false;
-      }
-      request["cmd"] = "cmesh.msh";
-      args = { { "path", meshed }, { "dim", dim }, { "name", args["name"] }, { "use_cad", use_cad } };
-      return true;
-    }
-    /* cmesh.msh: convert anything t8code cannot read directly. */
-    const json sniff = app.files->sniff (path);
+    /* cmesh.msh: t8code's reader decides what it can read and reports the rest itself. */
     if (!args.contains ("dim")) {
-      args["dim"] = sniff.value ("suggested_dim", 3);
-    }
-    if (args.value ("use_cad", false)) {
-      /* Converting would lose the parametric coordinates, and the .brep would not be next to the result. */
-      if (!sniff.value ("readable", false)) {
-        error = "CAD geometry needs a file that t8code reads directly (ASCII MSH 4.1, first-order elements); save it "
-                "from gmsh with Mesh.MshFileVersion = 4.1, Mesh.Binary = 0 and Mesh.SaveParametric = 1";
-        return false;
-      }
-      if (!sniff.value ("msh", json::object ()).value ("parametric", false)) {
-        error = "CAD geometry needs parametric node coordinates; save the mesh from gmsh with Mesh.SaveParametric = 1";
-        return false;
-      }
-    }
-    if (!sniff.value ("readable", false)) {
-      if (!sniff.value ("needs_conversion", false)) {
-        error = sniff.value ("reason", std::string ("the file cannot be read"));
-        return false;
-      }
-      std::string converted;
-      if (!app.files->gmsh_convert (path, sniff.value ("first_order", false), converted, error)) {
-        error += " (" + sniff.value ("reason", std::string ()) + ")";
-        return false;
-      }
-      path = converted;
+      args["dim"] = app.files->sniff (path).value ("suggested_dim", 3);
     }
     args["path"] = path;
     return true;
@@ -280,7 +232,6 @@ t8gui_app::status ()
                { "max_np", config.max_np },
                { "launcher", config.launcher },
                { "mpi", config.mpi_flavor },
-               { "gmsh", files->gmsh_version () },
                { "locations", files->locations () },
                { "max_upload_mb", config.max_upload_mb },
                { "max_elements", config.max_elements } } },
@@ -362,8 +313,7 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
                         { "p4est", hello.value ("p4est", json::array ()) },
                         { "schemes", hello.value ("schemes", json::array ()) },
                         { "log_levels", hello.value ("log_levels", json::array ()) },
-                        { "capabilities", hello.value ("capabilities", json::object ()) },
-                        { "gmsh", !app.files->gmsh_version ().empty () } });
+                        { "capabilities", hello.value ("capabilities", json::object ()) } });
   });
 
   const auto start_worker = [&app] (int np, bool replay, std::string &error) {

@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git gmsh libmpich-dev mpich \
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git libmpich-dev mpich \
             ninja-build nodejs npm python3 zlib1g-dev
 
       - uses: actions/checkout@v4
@@ -65,7 +65,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake gmsh libopenmpi-dev ninja-build nodejs npm \
+          sudo apt-get install -y --no-install-recommends cmake libopenmpi-dev ninja-build nodejs npm \
             openmpi-bin zlib1g-dev
 
       - uses: actions/checkout@v4

@@ -19,7 +19,6 @@
   function kind(line: { source: string; text: string }) {
     if (line.source === 'worker-stderr' || /error|abort|fail/i.test(line.text)) return 'error';
     if (line.source === 'server') return 'server';
-    if (line.source === 'gmsh') return 'gmsh';
     return 'worker';
   }
   function time(t: number) {
@@ -113,8 +112,5 @@
   }
   .error .text {
     color: var(--danger);
-  }
-  .gmsh .text {
-    color: var(--text-2);
   }
 </style>

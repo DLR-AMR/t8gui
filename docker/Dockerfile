@@ -28,10 +28,8 @@ COPY --from=frontend /src/frontend/dist /opt/t8gui/share/t8gui/www
 
 # ---- Runtime ----
 FROM ubuntu:24.04
-ARG WITH_GMSH=1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       openmpi-bin libopenmpi3t64 zlib1g ca-certificates \
-    && if [ "$WITH_GMSH" = "1" ]; then apt-get install -y --no-install-recommends gmsh; fi \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/t8gui /opt/t8gui
 RUN useradd --create-home --shell /bin/bash t8gui && mkdir -p /data && chown t8gui /data

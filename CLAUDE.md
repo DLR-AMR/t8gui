@@ -37,7 +37,7 @@ t8gui is also a test bench for t8code. Sometimes t8code aborts, gives wrong resu
 | Web interface (`frontend/`) | Svelte 5 (runes), TypeScript, Vite, three.js, lucide icons; nothing loaded from CDNs |
 | Build | CMake ≥ 3.19 with FetchContent; Ninja |
 | Tests | CTest; Python worker and API tests; Playwright browser test; vitest and svelte-check for the frontend |
-| Optional | gmsh (file conversion and meshing), VTK and OpenCASCADE inside t8code |
+| Optional | VTK and OpenCASCADE inside t8code |
 
 MPICH is the preferred MPI; Open MPI works too. `INSTALL.md` is the build guide for users on Ubuntu; the CMake options are documented in `CMakeLists.txt` and `cmake/T8guiDependencies.cmake`.
 
@@ -49,7 +49,6 @@ browser ──HTTP/SSE──▶ t8gui (server) ──Unix socket──▶ mpiexe
 
 - **Server:**
   - Serves the UI and the JSON API (`src/server/t8gui_http.cxx`).
-  - Converts and meshes files with gmsh.
   - Starts the worker with the `mpiexec` of the MPI it was built with.
   - Journals mutating commands, so the pipeline can be replayed on another number of processes or after a crash.
   - Writes a crash report when the worker dies (`src/server/t8gui_report.cxx`).

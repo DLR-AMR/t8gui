@@ -17,7 +17,7 @@
 */
 
 /** \file t8gui_process.hxx
- * Starting child processes (the MPI launcher, gmsh) from the multithreaded server.
+ * Starting child processes (the MPI launcher) from the multithreaded server.
  */
 
 #pragma once

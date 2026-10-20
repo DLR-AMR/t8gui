@@ -10,7 +10,6 @@ export interface ServerInfo {
   max_np: number;
   launcher: string;
   mpi: string;
-  gmsh: string;
   /** Starting points of the file browser (see t8gui_files::locations). */
   locations: { path: string; label: string; kind: 'start' | 'home' | 'root' | 'uploads' }[];
   max_upload_mb: number;
@@ -106,7 +105,6 @@ export interface Sources {
   schemes: string[];
   log_levels: string[];
   capabilities: { vtk: boolean; occ: boolean; subelements: boolean };
-  gmsh: boolean;
 }
 
 export interface LogLine {
@@ -132,23 +130,15 @@ export interface Listing {
 export interface Sniff {
   path: string;
   size: number;
-  format: 'msh' | 'geometry' | 'vtk' | 'openfoam' | 'unknown';
-  readable: boolean;
-  gmsh: boolean;
-  needs_conversion?: boolean;
-  needs_meshing?: boolean;
-  reason?: string;
+  format: 'msh' | 'vtk' | 'openfoam' | 'unknown';
   suggested_dim?: number;
-  first_order?: boolean;
   brep?: boolean;
+  /** Facts about a Gmsh file; version and binary are missing without a $MeshFormat header. */
   msh?: {
-    version: string;
-    binary: boolean;
+    version?: string;
+    binary?: boolean;
     elements_per_dim?: number[];
     max_dim?: number;
-    types?: Record<string, number>;
-    unsupported_types?: number[];
-    higher_order?: boolean;
     /** Nodes carry parametric coordinates (Mesh.SaveParametric = 1), which t8code's CAD geometry needs. */
     parametric?: boolean;
   };

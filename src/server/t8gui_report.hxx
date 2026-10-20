@@ -21,7 +21,7 @@
  *  - report.md: what happened, the versions and the machine, the command that crashed, the pipeline and the log
  *    of the server and all ranks;
  *  - replay.json: the pipeline steps and the command that crashed, for t8gui-worker --script;
- *  - files/: copies of uploaded and converted input files, which are deleted when the server stops.
+ *  - files/: copies of uploaded input files, which are deleted when the server stops.
  */
 
 #pragma once

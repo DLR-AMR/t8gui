@@ -182,6 +182,17 @@ def main():
         msh = client.command("cmesh.msh", path=os.path.join(os.path.abspath(args.data),
                                                             "circlesquare_hybrid_hole.msh"))
         check(msh["info"]["num_trees"] == 196, "Gmsh file is read")
+        # t8gui hands every .msh file to t8code, which reports what it cannot read.
+        old_format = tempfile.mkdtemp(prefix="t8gui-test-msh-")
+        with open(os.path.join(old_format, "quad.msh"), "w") as f:
+            f.write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n4\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\n"
+                    "$EndNodes\n$Elements\n1\n1 3 2 0 1 1 2 3 4\n$EndElements\n")
+        _, reply = client.json("POST", "/api/command",
+                               {"cmd": "cmesh.msh", "args": {"path": os.path.join(old_format, "quad.msh"), "dim": 2}})
+        check(not reply["ok"] and "t8code could not read" in reply["error"]
+              and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
+              "t8code reports a Gmsh 2.2 file itself")
+        shutil.rmtree(old_format)
         _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.msh", "args": {"path": "data/x.msh"}})
         check(not reply["ok"] and "not an absolute path" in reply["error"], "relative paths are refused")
 
@@ -274,29 +285,6 @@ def main():
         check(not reply["ok"] and "quadrilaterals and triangles" in reply["error"]
               and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
               "hanging nodes of hexahedra are refused without crashing the worker")
-
-        # gmsh never runs a script: not a .geo file, not a script under another extension, not an option file
-        # "<file>.opt" next to a file it converts. Each script would create a marker file.
-        if client.json("GET", "/api/status")[1]["result"]["server"]["gmsh"]:
-            scripts = tempfile.mkdtemp(prefix="t8gui-test-gmsh-")
-            for name in ("script.geo", "script.txt", "script.msh", "quad.msh.opt"):
-                with open(os.path.join(scripts, name), "w") as f:
-                    f.write(f'SystemCall "touch {os.path.join(scripts, name)}.ran";\n')
-            with open(os.path.join(scripts, "quad.msh"), "w") as f:
-                f.write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n4\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\n"
-                        "$EndNodes\n$Elements\n1\n1 3 2 0 1 1 2 3 4\n$EndElements\n")
-            refused = []
-            for cmd, name in (("cmesh.geometry", "script.geo"), ("cmesh.geometry", "script.txt"),
-                              ("cmesh.msh", "script.msh")):
-                _, reply = client.json("POST", "/api/command",
-                                       {"cmd": cmd, "args": {"path": os.path.join(scripts, name), "dim": 2}})
-                refused.append(not reply["ok"])
-            check(all(refused), "gmsh scripts are refused")
-            quad = client.command("cmesh.msh", path=os.path.join(scripts, "quad.msh"), dim=2)
-            check(quad["info"]["num_trees"] == 1, "a Gmsh 2.2 file is converted")
-            ran = [name for name in os.listdir(scripts) if name.endswith(".ran")]
-            check(not ran, f"gmsh ran no script (ran: {ran})")
-            shutil.rmtree(scripts)
 
         # Optional t8code features: VTK files and CAD geometry are read when t8code has them, refused otherwise.
         capabilities = client.json("GET", "/api/status")[1]["result"]["session"]["capabilities"]
