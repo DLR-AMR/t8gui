@@ -137,7 +137,6 @@ export interface Sniff {
   gmsh: boolean;
   needs_conversion?: boolean;
   needs_meshing?: boolean;
-  script?: boolean;
   reason?: string;
   suggested_dim?: number;
   first_order?: boolean;

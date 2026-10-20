@@ -29,6 +29,7 @@
 
 #include <mutex>
 #include <string>
+#include <vector>
 
 class t8gui_files {
  public:
@@ -62,7 +63,7 @@ class t8gui_files {
   bool
   gmsh_convert (const std::string &input, bool first_order, std::string &output, std::string &error);
 
-  /** Mesh a geometry file (.geo, .step, .brep, ...) with gmsh into ASCII MSH 4.1. With \a with_cad the nodes get
+  /** Mesh a CAD or STL file (.step, .brep, .iges, .stl) with gmsh into ASCII MSH 4.1. With \a with_cad the nodes get
    * parametric coordinates and the model is saved as a .brep next to the mesh, for t8code's CAD geometry. */
   bool
   gmsh_mesh (const std::string &input, int dim, double mesh_size, bool recombine, bool with_cad, std::string &output,
@@ -84,6 +85,12 @@ class t8gui_files {
  private:
   std::string
   unique_path (const std::string &directory, const std::string &name) const;
+
+  /** Run gmsh on \a input (a mesh or CAD format, checked by the caller) with t8gui's \a commands after the
+   * input is merged; \a outputs are the paths that the commands write. Returns whether gmsh succeeded. */
+  bool
+  run_gmsh (const std::string &input, const std::vector<std::string> &outputs, const std::string &commands,
+            int timeout_s);
 
   std::string start_dir; /**< Working directory at startup, where the file browser opens first. */
   std::string session_dir;

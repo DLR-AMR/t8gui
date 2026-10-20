@@ -17,7 +17,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
 
 - **Sources:**
   - Gmsh files. t8code itself reads ASCII MSH 4.1; older, binary and higher-order files are converted with gmsh automatically.
-  - Geometry files (`.geo`, `.step`, `.brep`, …), meshed with gmsh.
+  - CAD and STL files (`.step`, `.iges`, `.brep`, `.stl`), meshed with gmsh.
   - Curved geometry from CAD, if t8code was built with OpenCASCADE (`T8GUI_T8CODE_ENABLE_OCC`, see [INSTALL.md](INSTALL.md)): refined elements then follow the CAD surfaces. Two ways in:
     - Open a `.brep`, `.step` or `.iges` file. gmsh meshes it and the CAD geometry is kept.
     - Open a `.msh` file with the `.brep` of the same name next to it, or drop both files. The mesh must be ASCII MSH 4.1 with parametric node coordinates (gmsh: `Mesh.SaveParametric = 1`). Without them t8code would silently use straight elements, so t8gui refuses the file.
@@ -95,7 +95,7 @@ cmake --install build --prefix ~/.local     # optional
 - Every API request needs the token. It is stored in a cookie when you open the link.
 - Whoever has the token can open every file that the user running t8gui can read, so share the link only with people you would give your login to.
 - Requests with foreign `Host` or `Origin` headers are rejected.
-- `.geo` files are gmsh scripts and are only run after you confirm that you trust them.
+- t8gui never lets gmsh run scripts: `.geo` files cannot be opened, and gmsh only gets mesh and CAD files.
 
 ## Crash reports
 

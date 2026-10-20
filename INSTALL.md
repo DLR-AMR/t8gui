@@ -42,7 +42,7 @@ Node.js is only needed for building t8gui, not for running it. Any version from 
 
 ### Notes
 
-- **gmsh** is optional. t8code itself reads only ASCII `.msh` files in format 4.1. t8gui uses gmsh to convert all other `.msh` files and to mesh geometry files (`.geo`, `.step`, `.brep`). Without gmsh, everything else works, including the built-in example meshes.
+- **gmsh** is optional. t8code itself reads only ASCII `.msh` files in format 4.1. t8gui uses gmsh to convert all other `.msh` files and to mesh CAD files (`.step`, `.iges`, `.brep`) and `.stl` files. Without gmsh, everything else works, including the built-in example meshes.
 - **MPICH and Open MPI both installed:** `mpicc` and `mpiexec` then point to Open MPI. To build with MPICH, add `-DMPI_EXECUTABLE_SUFFIX=.mpich` to the first `cmake` command in step 2.
 - **Browser:** t8gui needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
 

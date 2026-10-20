@@ -26,7 +26,6 @@
   let useCad = $state(true);
   let meshSize = $state(0);
   let recombine = $state(false);
-  let trustScript = $state(false);
 
   // Curved geometry from CAD: t8code needs OpenCASCADE, and for .msh files a matching .brep and parametric nodes.
   const occ = $derived(!!app.sources?.capabilities.occ);
@@ -39,7 +38,7 @@
     if (!sniff.msh?.parametric) return 'The nodes have no parametric coordinates: save the mesh from gmsh with Mesh.SaveParametric = 1.';
     return '';
   });
-  const meshExtensions = ['.msh', '.geo', '.step', '.stp', '.brep', '.iges', '.igs', '.stl', '.vtu', '.vtp', '.pvtu', '.pvtp'];
+  const meshExtensions = ['.msh', '.step', '.stp', '.brep', '.iges', '.igs', '.stl', '.vtu', '.vtp', '.pvtu', '.pvtp'];
   const visibleEntries = $derived(
     (listing?.entries ?? []).filter((e) => showAll || e.type === 'dir' || meshExtensions.some((x) => e.name.toLowerCase().endsWith(x))),
   );
@@ -100,7 +99,6 @@
       sniff = await api.sniff(path);
       dim = sniff.suggested_dim && sniff.suggested_dim > 0 ? sniff.suggested_dim : 3;
       useCad = false;
-      trustScript = false;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -132,7 +130,7 @@
   const canOpen = $derived.by(() => {
     if (!sniff || !selected) return false;
     if (sniff.format === 'msh') return sniff.readable || (sniff.needs_conversion && sniff.gmsh);
-    if (sniff.format === 'geometry') return sniff.gmsh && (!sniff.script || trustScript);
+    if (sniff.format === 'geometry') return sniff.gmsh;
     if (sniff.format === 'vtk') return !!app.sources?.capabilities.vtk;
     return false;
   });
@@ -148,7 +146,6 @@
         dim,
         mesh_size: meshSize,
         recombine,
-        trust_script: trustScript,
         ...(cadFile ? { use_cad: occ && useCad } : {}),
       });
     else if (sniff.format === 'vtk') result = await app.run('cmesh.vtk', { path: selected });
@@ -296,9 +293,6 @@
             <p class="muted note">
               {occ ? 'Refined elements follow the CAD surfaces; elements are drawn with straight edges.' : 'Needs a t8code built with OpenCASCADE: configure t8gui with T8GUI_T8CODE_ENABLE_OCC=ON (see INSTALL.md).'}
             </p>
-          {/if}
-          {#if sniff.script}
-            <label class="trust"><input type="checkbox" bind:checked={trustScript} /> I trust this .geo script (gmsh executes it, including any system calls).</label>
           {/if}
         {:else if sniff.format === 'vtk'}
           <p>VTK file. {app.sources?.capabilities.vtk ? 'Read with t8code’s VTK reader.' : 'This t8code was built without VTK.'}</p>
@@ -507,12 +501,5 @@
   .error {
     color: var(--danger);
     overflow-wrap: anywhere;
-  }
-  .trust {
-    display: flex;
-    gap: 6px;
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--text-2);
   }
 </style>

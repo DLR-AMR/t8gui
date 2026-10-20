@@ -67,11 +67,11 @@ lowercase_extension (const std::string &path)
   return ext;
 }
 
+/** CAD and surface formats that gmsh meshes. No .geo: t8gui never lets gmsh run scripts (see run_gmsh). */
 bool
 is_geometry_extension (const std::string &ext)
 {
-  return ext == ".geo" || ext == ".step" || ext == ".stp" || ext == ".brep" || ext == ".iges" || ext == ".igs"
-         || ext == ".stl";
+  return ext == ".step" || ext == ".stp" || ext == ".brep" || ext == ".iges" || ext == ".igs" || ext == ".stl";
 }
 
 /** gmsh script strings are double quoted; refuse paths that would break out of them. */
@@ -348,8 +348,16 @@ t8gui_files::sniff (const std::string &path) const
       in >> version >> file_type;
       std::getline (in, line);
     }
-    else {
+    else if (line.rfind ("$NOD", 0) == 0) {
       version = "1";
+    }
+    else {
+      /* gmsh would run such a file as a script, so it is never converted. */
+      result["readable"] = false;
+      result["needs_conversion"] = false;
+      result["reason"] = "not a Gmsh mesh file";
+      result["suggested_dim"] = 3;
+      return result;
     }
     nlohmann::json msh = { { "version", version }, { "binary", file_type == 1 } };
     if (file_type == 0 && version != "1") {
@@ -387,7 +395,6 @@ t8gui_files::sniff (const std::string &path) const
     result["format"] = "geometry";
     result["readable"] = false;
     result["needs_meshing"] = true;
-    result["script"] = ext == ".geo";
     result["suggested_dim"] = ext == ".stl" ? 2 : 3;
   }
   else if (ext == ".vtu" || ext == ".vtp" || ext == ".pvtu" || ext == ".pvtp") {
@@ -408,33 +415,19 @@ t8gui_files::gmsh_convert (const std::string &input, bool first_order, std::stri
     error = "gmsh is not available (install it or pass --gmsh)";
     return false;
   }
-  if (!script_safe (input)) {
-    error = "unsupported characters in the file name";
+  if (lowercase_extension (input) != ".msh" || !sniff (input).value ("needs_conversion", false)) {
+    error = fs::path (input).filename ().string () + " is not a Gmsh mesh file that needs conversion";
     return false;
   }
-  std::string script_path;
   {
     std::lock_guard<std::mutex> lock (mutex);
     output
       = unique_path ((fs::path (session_dir) / "converted").string (), fs::path (input).stem ().string () + ".msh");
-    script_path = unique_path ((fs::path (session_dir) / "converted").string (), "convert.geo");
-    std::ofstream script (script_path);
-    script << "Mesh.MshFileVersion = 4.1;\nMesh.Binary = 0;\nMesh.SaveAll = 1;\n";
-    script << "Merge \"" << input << "\";\n";
-    if (first_order) {
-      script << "SetOrder 1;\n";
-    }
-    script << "Save \"" << output << "\";\n";
   }
+  std::string commands = first_order ? "SetOrder 1;\n" : "";
+  commands += "Save \"" + output + "\";\n";
   events.log ("server", "Converting " + input + " with gmsh");
-  std::string log;
-  const int status = t8gui_run ({ gmsh_path, script_path, "-0", "-nopopup", "-v", "3" }, log, 600);
-  fs::remove (script_path);
-  std::istringstream lines (log);
-  for (std::string line; std::getline (lines, line);) {
-    events.log ("gmsh", line);
-  }
-  if (status != 0 || !fs::exists (output)) {
+  if (!run_gmsh (input, { output }, commands, 600) || !fs::exists (output)) {
     error = "gmsh could not convert " + fs::path (input).filename ().string ();
     return false;
   }
@@ -449,49 +442,82 @@ t8gui_files::gmsh_mesh (const std::string &input, int dim, double mesh_size, boo
     error = "gmsh is not available (install it or pass --gmsh)";
     return false;
   }
-  if (!script_safe (input) || dim < 1 || dim > 3) {
+  if (!is_geometry_extension (lowercase_extension (input)) || dim < 1 || dim > 3) {
     error = "invalid meshing request";
     return false;
   }
-  std::string script_path;
   {
     std::lock_guard<std::mutex> lock (mutex);
     output
       = unique_path ((fs::path (session_dir) / "converted").string (), fs::path (input).stem ().string () + ".msh");
-    script_path = unique_path ((fs::path (session_dir) / "converted").string (), "mesh.geo");
-    std::ofstream script (script_path);
-    script << "Mesh.MshFileVersion = 4.1;\nMesh.Binary = 0;\nMesh.SaveAll = 1;\n";
-    script << "Merge \"" << input << "\";\n";
-    if (mesh_size > 0) {
-      script << "Mesh.MeshSizeMax = " << mesh_size << ";\n";
+  }
+  const std::string brep = fs::path (output).replace_extension (".brep").string ();
+  std::ostringstream commands;
+  if (mesh_size > 0) {
+    commands << "Mesh.MeshSizeMax = " << mesh_size << ";\n";
+  }
+  if (recombine) {
+    commands << "Mesh.RecombineAll = 1;\n";
+    if (dim == 3) {
+      commands << "Mesh.SubdivisionAlgorithm = 2;\n";
     }
-    if (recombine) {
-      script << "Mesh.RecombineAll = 1;\n";
-      if (dim == 3) {
-        script << "Mesh.SubdivisionAlgorithm = 2;\n";
-      }
-    }
-    if (with_cad) {
-      script << "Mesh.SaveParametric = 1;\n";
-    }
-    script << "Mesh " << dim << ";\nSetOrder 1;\n";
-    script << "Save \"" << output << "\";\n";
-    if (with_cad) {
-      /* Saved from the same model, so the entity tags of the mesh and the .brep match. */
-      script << "Save \"" << fs::path (output).replace_extension (".brep").string () << "\";\n";
-    }
+  }
+  if (with_cad) {
+    commands << "Mesh.SaveParametric = 1;\n";
+  }
+  commands << "Mesh " << dim << ";\nSetOrder 1;\n";
+  commands << "Save \"" << output << "\";\n";
+  if (with_cad) {
+    /* Saved from the same model, so the entity tags of the mesh and the .brep match. */
+    commands << "Save \"" << brep << "\";\n";
   }
   events.log ("server", "Meshing " + input + " with gmsh (dimension " + std::to_string (dim) + ")");
-  std::string log;
-  const int status = t8gui_run ({ gmsh_path, script_path, "-0", "-nopopup", "-v", "3" }, log, 1800);
-  fs::remove (script_path);
-  std::istringstream lines (log);
-  for (std::string line; std::getline (lines, line);) {
-    events.log ("gmsh", line);
-  }
-  if (status != 0 || !fs::exists (output)) {
+  if (!run_gmsh (input, { output, brep }, commands.str (), 1800) || !fs::exists (output)) {
     error = "gmsh could not mesh " + fs::path (input).filename ().string ();
     return false;
   }
   return true;
+}
+
+bool
+t8gui_files::run_gmsh (const std::string &input, const std::vector<std::string> &outputs, const std::string &commands,
+                       int timeout_s)
+{
+  /* gmsh executes scripts, including their system calls, and has no option to forbid that. Besides .geo files it runs
+   * as a script any file with an unknown extension, a .msh file without a mesh header, and the option file
+   * "<input>.opt" next to the input. So the callers pass only known mesh and CAD formats, and gmsh reads the input
+   * through a link in a fresh private directory that holds nothing but this link and t8gui's own script. */
+  std::string private_dir = (fs::path (session_dir) / "converted" / "gmsh-XXXXXX").string ();
+  if (mkdtemp (private_dir.data ()) == nullptr) {
+    events.log ("server", "Cannot create a temporary directory for gmsh");
+    return false;
+  }
+  const fs::path link = fs::path (private_dir) / ("input" + lowercase_extension (input));
+  const fs::path script_path = fs::path (private_dir) / "t8gui.geo";
+  std::error_code ec;
+  fs::create_symlink (fs::absolute (input), link, ec);
+  /* The paths are written into the script as quoted strings. */
+  bool safe = !ec && script_safe (link.string ());
+  for (const std::string &output : outputs) {
+    safe = safe && script_safe (output);
+  }
+  int status = -1;
+  std::string log;
+  if (safe) {
+    {
+      std::ofstream script (script_path);
+      script << "Mesh.MshFileVersion = 4.1;\nMesh.Binary = 0;\nMesh.SaveAll = 1;\n";
+      script << "Merge \"" << link.string () << "\";\n" << commands;
+    }
+    status = t8gui_run ({ gmsh_path, script_path.string (), "-0", "-nopopup", "-v", "3" }, log, timeout_s);
+  }
+  else {
+    log = "t8gui: unsupported characters in the file name of " + input;
+  }
+  fs::remove_all (private_dir, ec);
+  std::istringstream lines (log);
+  for (std::string line; std::getline (lines, line);) {
+    events.log ("gmsh", line);
+  }
+  return status == 0;
 }

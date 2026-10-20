@@ -183,10 +183,6 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
       return true;
     }
     if (cmd == "cmesh.geometry") {
-      if (fs::path (path).extension () == ".geo" && !args.value ("trust_script", false)) {
-        error = ".geo files are scripts that gmsh executes; confirm that you trust this file";
-        return false;
-      }
       const int dim = args.value ("dim", 3);
       /* CAD files keep their geometry if t8code can use it: curved boundaries instead of straight edges. */
       const std::string extension = fs::path (path).extension ().string ();
