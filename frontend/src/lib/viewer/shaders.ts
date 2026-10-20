@@ -40,7 +40,12 @@ in vec3 vViewPosition;
 out vec4 fragColor;
 void main() {
   vec3 normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-  float diffuse = abs(normal.z);
+  // Two-sided: the side facing the camera counts, whatever the vertex order of the face.
+  if (normal.z < 0.0) normal = -normal;
+  // A key light up and to the left of the camera, like ParaView's light kit, so faces at different angles get
+  // different shades. Scaled so that a face looking straight at the camera keeps its full color.
+  const vec3 keyLight = normalize(vec3(-0.35, 0.45, 1.0));
+  float diffuse = clamp(dot(normal, keyLight) / keyLight.z, 0.0, 1.0);
   vec3 color = vColor.rgb * (ambient + (1.0 - ambient) * diffuse) + vec3(0.06 * pow(diffuse, 24.0));
   bool selected = vColor.a > 0.5;
   if (selected) {
