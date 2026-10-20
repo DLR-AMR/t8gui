@@ -197,14 +197,14 @@
     max-width: 360px;
     padding: 20px 24px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--panel) 92%, transparent);
     text-align: center;
     box-shadow: var(--shadow);
   }
   .empty h3 {
     margin: 0 0 6px;
-    font-size: 15px;
+    font-size: var(--fs-lg);
   }
   .empty p {
     margin: 0 0 14px;
@@ -225,10 +225,10 @@
     gap: 10px;
     padding: 4px 6px 4px 12px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--panel);
     box-shadow: var(--shadow);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .spinner {
     width: 14px;

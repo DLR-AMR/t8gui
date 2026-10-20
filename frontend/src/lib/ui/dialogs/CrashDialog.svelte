@@ -63,10 +63,10 @@
     margin: 0;
     padding: 8px 10px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--panel-2);
     color: var(--text);
-    font: 12px/18px var(--mono);
+    font: var(--fs-sm)/18px var(--mono);
     white-space: pre;
     overflow: auto;
   }

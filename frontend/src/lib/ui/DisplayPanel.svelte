@@ -163,8 +163,8 @@
 <style>
   h4 {
     margin: 14px 0 4px;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-strong);
   }
   h4:first-of-type {
     margin-top: 4px;
@@ -183,7 +183,7 @@
   .slider .num {
     text-align: right;
     color: var(--text-2);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .row {
     display: flex;

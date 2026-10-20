@@ -37,12 +37,12 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    height: 26px;
+    height: var(--statusbar-h);
     padding: 0 10px 0 4px;
     border-top: 1px solid var(--border);
     background: var(--panel);
     color: var(--text-2);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     white-space: nowrap;
   }
   .session {
@@ -52,7 +52,7 @@
     height: 20px;
     padding: 0 8px;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--text);
     cursor: pointer;

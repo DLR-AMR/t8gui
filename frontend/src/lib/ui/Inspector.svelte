@@ -58,7 +58,7 @@
   .tabs button.selected {
     border-bottom-color: var(--accent);
     color: var(--text);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
   }
   .current {
     flex: 1;
@@ -66,7 +66,7 @@
     padding: 0 4px 7px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;

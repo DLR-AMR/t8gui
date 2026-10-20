@@ -115,7 +115,7 @@
     padding: 5px 8px;
     background: var(--panel-2);
     color: var(--text-2);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
     text-align: left;
   }
   td {

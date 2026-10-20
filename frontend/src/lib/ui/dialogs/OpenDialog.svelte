@@ -312,7 +312,7 @@
     grid-template-columns: 170px 1fr 250px;
     gap: 12px;
     height: min(460px, 60vh);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
   }
   .layout.dragging {
     outline: 2px dashed var(--accent);
@@ -320,8 +320,8 @@
   }
   h4 {
     margin: 0 0 6px;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-strong);
     overflow-wrap: anywhere;
   }
   .locations {
@@ -355,14 +355,14 @@
   }
   .hint {
     margin: 6px 2px;
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .files {
     display: flex;
     flex-direction: column;
     min-width: 0;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     overflow: hidden;
   }
   .path {
@@ -392,7 +392,7 @@
   .crumb {
     padding: 2px 4px;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     color: inherit;
     white-space: nowrap;
@@ -404,7 +404,7 @@
   }
   .crumb.last {
     color: var(--text);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
   }
   .typed {
     flex: 1;
@@ -414,14 +414,14 @@
     margin: 0;
     padding: 4px 8px;
     border-bottom: 1px solid var(--border);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .all {
     display: flex;
     gap: 4px;
     align-items: center;
     color: var(--text-2);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     white-space: nowrap;
   }
   ul {
@@ -438,7 +438,7 @@
     width: 100%;
     padding: 4px 8px;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     text-align: left;
     cursor: pointer;
@@ -480,16 +480,16 @@
     display: inline-block;
     margin: 0 4px 2px 0;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--panel-3);
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .details :global(label.field) {
     grid-template-columns: 90px 1fr;
   }
   .note {
     margin: 0 0 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .warn {
     color: var(--warning);

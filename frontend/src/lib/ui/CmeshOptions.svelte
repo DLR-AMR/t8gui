@@ -28,8 +28,8 @@
 <style>
   h4 {
     margin: 12px 0 4px;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-strong);
   }
   .option {
     display: flex;
@@ -39,7 +39,7 @@
   }
   .note {
     margin: 0 0 6px 22px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .reason {
     margin-left: 0;

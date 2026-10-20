@@ -89,7 +89,7 @@
     flex: 1;
     overflow: auto;
     padding: 4px 0;
-    font-size: 11.5px;
+    font-size: var(--fs-sm);
     line-height: 1.5;
   }
   .line {

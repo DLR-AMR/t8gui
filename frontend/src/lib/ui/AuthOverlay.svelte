@@ -34,13 +34,13 @@
     width: min(420px, calc(100vw - 32px));
     padding: 24px;
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     box-shadow: var(--shadow);
   }
   h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: var(--fs-xl);
   }
   p {
     margin: 0;

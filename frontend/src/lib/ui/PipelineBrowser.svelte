@@ -150,7 +150,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 30px;
+    height: var(--row-h);
     padding-right: 4px;
     border-radius: var(--radius);
     cursor: default;
@@ -187,10 +187,10 @@
   }
   .count {
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--panel-3);
     color: var(--text-2);
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .actions {
     display: none;

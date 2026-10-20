@@ -201,7 +201,7 @@
   .hover {
     min-height: 34px;
     padding: 0 12px 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     border-bottom: 1px solid var(--border);
   }
   .header {
@@ -230,7 +230,7 @@
     margin: 0 12px;
     padding: 10px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--panel-2);
   }
   .details-head {
@@ -244,7 +244,7 @@
     grid-template-columns: 70px 1fr;
     gap: 3px 8px;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   dt {
     color: var(--text-2);
@@ -255,18 +255,18 @@
   }
   h4 {
     margin: 12px 0 4px;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-strong);
   }
   .corners {
     margin: 0;
     padding-left: 22px;
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .faces {
     width: 100%;
     margin-bottom: 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     border-collapse: collapse;
   }
   .faces td {
@@ -287,10 +287,10 @@
   .description {
     margin: 0;
     padding: 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--panel);
     white-space: pre-wrap;
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .table-wrap {
     padding: 0 8px;
@@ -298,7 +298,7 @@
   .cells {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
   }
   .cells th {
@@ -307,7 +307,7 @@
     padding: 4px;
     background: var(--panel);
     color: var(--text-2);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
     text-align: right;
   }
   .cells td {

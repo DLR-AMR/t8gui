@@ -29,7 +29,7 @@
     padding: 8px 6px 8px 12px;
     border: 1px solid var(--border);
     border-left: 3px solid var(--accent);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     box-shadow: var(--shadow);
     overflow-wrap: anywhere;

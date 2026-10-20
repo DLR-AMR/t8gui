@@ -107,8 +107,8 @@
     display: flex;
     justify-content: space-between;
     margin: 14px 0 6px;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-strong);
   }
   .note {
     font-weight: 400;
@@ -122,7 +122,7 @@
     grid-template-columns: 58px 1fr 62px;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .bar-label {
     color: var(--text-2);
@@ -131,13 +131,13 @@
   }
   .bar-track {
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: var(--panel-2);
   }
   .bar {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: var(--accent);
   }
   .bar-value {

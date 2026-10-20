@@ -124,8 +124,8 @@
   }
   h4 {
     margin: 10px 4px 4px;
-    font-size: 11px;
-    font-weight: 650;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-strong);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--muted);
@@ -144,14 +144,14 @@
   .list button.selected {
     background: var(--accent-soft);
     color: var(--accent);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
   }
   .form {
     overflow-y: auto;
   }
   h3 {
     margin: 2px 0 4px;
-    font-size: 15px;
+    font-size: var(--fs-lg);
   }
   .form p {
     margin: 0 0 12px;

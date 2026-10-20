@@ -78,7 +78,7 @@
 <style>
   .lead {
     margin: 4px 0 14px;
-    font-size: 14px;
+    font-size: var(--fs-md);
   }
   .np {
     display: flex;
@@ -100,12 +100,12 @@
     min-width: 34px;
   }
   .small {
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .crash {
     margin: 4px 0 14px;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--danger-soft);
     color: var(--text);
   }

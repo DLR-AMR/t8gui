@@ -50,7 +50,7 @@
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - 48px);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     box-shadow: var(--shadow);
   }
@@ -62,8 +62,8 @@
   }
   h2 {
     margin: 0;
-    font-size: 15px;
-    font-weight: 650;
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-strong);
   }
   .body {
     padding: 4px 16px 12px;

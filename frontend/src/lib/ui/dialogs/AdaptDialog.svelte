@@ -179,6 +179,6 @@
     align-items: center;
   }
   .small {
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
 </style>

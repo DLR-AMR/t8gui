@@ -191,7 +191,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 44px;
+    height: var(--toolbar-h);
     padding: 0 8px;
     border-bottom: 1px solid var(--border);
     background: var(--panel);
@@ -203,7 +203,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 10px 0 4px;
-    font-weight: 700;
+    font-weight: var(--fw-strong);
     letter-spacing: -0.01em;
   }
   .group {
@@ -221,8 +221,8 @@
   }
   .view {
     width: 28px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-strong);
   }
   .spacer {
     flex: 1;
