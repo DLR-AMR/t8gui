@@ -207,8 +207,8 @@ export class Viewer {
 
   // ---- Camera ----------------------------------------------------------------------------------------
 
-  /** Bounding sphere of the visible objects in world coordinates. */
-  private visibleBounds(): THREE.Sphere | null {
+  /** Bounding box of the visible objects in world coordinates. */
+  private visibleBounds(): THREE.Box3 | null {
     const box = new THREE.Box3();
     for (const actor of this.actors.values()) {
       if (!actor.group.visible) continue;
@@ -217,14 +217,14 @@ export class Viewer {
       const max = new THREE.Vector3(m.bbox[3], m.bbox[4], m.bbox[5]).sub(this.worldOffset);
       box.expandByPoint(min).expandByPoint(max);
     }
-    if (box.isEmpty()) return null;
-    return box.getBoundingSphere(new THREE.Sphere());
+    return box.isEmpty() ? null : box;
   }
 
   fit() {
-    const sphere = this.visibleBounds();
-    if (!sphere) return;
-    this.controller.fit(sphere.center, Math.max(sphere.radius, 1e-9));
+    const box = this.visibleBounds();
+    if (!box) return;
+    const size = this.renderer.getSize(new THREE.Vector2());
+    this.controller.fit(box, size.x / Math.max(size.y, 1));
     this.invalidate();
   }
 
@@ -286,8 +286,8 @@ export class Viewer {
   private render() {
     const renderer = this.renderer;
     const size = renderer.getSize(new THREE.Vector2());
-    const sphere = this.visibleBounds();
-    if (sphere) this.controller.sceneRadius = Math.max(sphere.radius, 1e-9);
+    const box = this.visibleBounds();
+    if (box) this.controller.sceneRadius = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 1e-9);
     this.controller.sync(size.x / size.y);
     const ratio = renderer.getPixelRatio();
     for (const actor of this.actors.values()) actor.setResolution(size.x * ratio, size.y * ratio);

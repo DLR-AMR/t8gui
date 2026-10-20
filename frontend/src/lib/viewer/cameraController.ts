@@ -126,15 +126,34 @@ export class CameraController {
     return ray.ray.intersectPlane(plane, hit) ?? this.pivot.clone();
   }
 
-  /** Look at a bounding sphere from the current direction. */
-  fit(center: THREE.Vector3, radius: number) {
+  /** Look at a bounding box from the current direction, so that it fills \a fill of the view's width or height,
+   * whichever limits it. \a aspect is the view's width over its height. */
+  fit(box: THREE.Box3, aspect: number, fill = 0.8) {
     const camera = this.perspective;
-    this.sceneRadius = Math.max(radius, 1e-9);
+    const center = box.getCenter(new THREE.Vector3());
+    this.sceneRadius = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 1e-9);
     const direction = camera.position.clone().sub(this.pivot);
     if (direction.lengthSq() === 0) direction.set(1, 0.8, 1.2);
     direction.normalize();
-    const fov = THREE.MathUtils.degToRad(Math.min(camera.fov, camera.fov * camera.aspect));
-    const distance = (this.sceneRadius / Math.sin(fov / 2)) * 1.05;
+    // The camera's axes when it looks at the center from this direction.
+    camera.position.copy(center).add(direction);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const tanHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * fill;
+    const tanWidth = tanHeight * aspect;
+    // The smallest distance at which every corner of the box is inside the filled part of the view. A corner nearer
+    // to the camera appears larger; the orthographic camera (see sync) shows the box at the distance of the center.
+    let distance = 0;
+    const corner = new THREE.Vector3();
+    for (let i = 0; i < 8; ++i) {
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(center);
+      const towards = this.usePerspective ? corner.dot(direction) : 0;
+      const needed = Math.max(Math.abs(corner.dot(right)) / tanWidth, Math.abs(corner.dot(up)) / tanHeight);
+      distance = Math.max(distance, towards + needed);
+    }
+    distance = Math.max(distance, this.sceneRadius * 1e-3);
     this.pivot.copy(center);
     camera.position.copy(center).add(direction.multiplyScalar(distance));
     camera.lookAt(center);
