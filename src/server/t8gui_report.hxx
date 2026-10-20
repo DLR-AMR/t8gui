@@ -26,14 +26,15 @@
 
 #pragma once
 
-#include <nlohmann/json.hpp>
+#include "t8gui_session.hxx"
 
-#include <string>
+#include <nlohmann/json.hpp>
 
 struct t8gui_app;
 
 /** Write a crash report into a new directory below the report directory of \a app.
  * \param [in] crash  The circumstances, as passed to t8gui_session_config::on_crash.
- * \return the path of the new directory, empty if the report could not be written (the reason is logged). */
-std::string
+ * \return the path of the new directory, empty if the report could not be written (the reason is logged), and the
+ *         abort message and backtrace that the worker printed. */
+t8gui_crash_info
 t8gui_write_crash_report (t8gui_app &app, const nlohmann::json &crash);

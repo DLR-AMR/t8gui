@@ -12,6 +12,7 @@
   import Notices from './lib/ui/Notices.svelte';
   import Splitter from './lib/ui/Splitter.svelte';
   import SessionDialog from './lib/ui/dialogs/SessionDialog.svelte';
+  import CrashDialog from './lib/ui/dialogs/CrashDialog.svelte';
   import OpenDialog from './lib/ui/dialogs/OpenDialog.svelte';
   import ExampleDialog from './lib/ui/dialogs/ExampleDialog.svelte';
   import ForestDialog from './lib/ui/dialogs/ForestDialog.svelte';
@@ -136,6 +137,7 @@
 </div>
 
 {#if app.dialog === 'session'}<SessionDialog />{/if}
+{#if app.dialog === 'crash'}<CrashDialog />{/if}
 {#if app.dialog === 'open'}<OpenDialog />{/if}
 {#if app.dialog === 'example'}<ExampleDialog />{/if}
 {#if app.dialog === 'forest'}<ForestDialog />{/if}

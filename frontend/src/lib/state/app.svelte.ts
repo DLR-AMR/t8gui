@@ -9,7 +9,7 @@ import { defaultDisplay, type DisplaySettings } from '../viewer/display';
 import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
-export type DialogName = 'session' | 'open' | 'example' | 'p4est' | 'forest' | 'adapt' | 'about' | null;
+export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'adapt' | 'about' | null;
 
 export interface Notice {
   id: number;
@@ -99,6 +99,9 @@ class AppState {
   // ---- Notices -----------------------------------------------------------------------------------
 
   notify(kind: Notice['kind'], text: string, timeout = kind === 'error' ? 9000 : 3500) {
+    // The command that crashed fails with the message the crash popup shows already.
+    const session = this.session;
+    if (this.dialog === 'crash' && session?.state === 'crashed' && session.message && text.includes(session.message)) return;
     const id = this.nextNotice++;
     this.notices = [...this.notices, { id, kind, text }];
     window.setTimeout(() => this.dismiss(id), timeout);
@@ -141,7 +144,7 @@ class AppState {
       await this.loadSources();
       this.onObjects(this.objects);
     } else if (this.session?.state !== 'starting') {
-      this.dialog = 'session';
+      this.dialog = this.session?.state === 'crashed' ? 'crash' : 'session';
     }
   }
 
@@ -167,7 +170,9 @@ class AppState {
     if (this.status) this.status = { ...this.status, session };
     if (session.state === 'running' && before !== 'running') void this.loadSources();
     if (session.state === 'crashed' && before !== 'crashed') {
-      this.notify('error', session.message || 'The t8code worker crashed.', 15000);
+      const message = session.message;
+      if (message) this.notices = this.notices.filter((n) => !n.text.includes(message));
+      this.dialog = 'crash';
     }
   }
 

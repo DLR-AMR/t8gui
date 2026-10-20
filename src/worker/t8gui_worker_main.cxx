@@ -43,6 +43,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <memory>
 #include <poll.h>
@@ -402,6 +403,25 @@ usage (const char *program)
                 program, program, program);
 }
 
+/** Report an uncaught exception the way libsc reports its aborts: the message, then the stack, which crash reports
+ * resolve. The C++ runtime calls this before it unwinds the stack, so the stack still leads to the throw. */
+[[noreturn]] void
+abort_on_terminate ()
+{
+  std::string message = "std::terminate was called without an exception";
+  if (std::current_exception ()) {
+    message = "uncaught exception";
+    try {
+      std::rethrow_exception (std::current_exception ());
+    } catch (const std::exception &e) {
+      message += std::string (": ") + e.what ();
+    } catch (...) {
+    }
+  }
+  SC_LERRORF ("Abort: %s\n", message.c_str ());
+  sc_abort ();
+}
+
 }  // namespace
 
 int
@@ -439,8 +459,10 @@ main (int argc, char **argv)
     }
   }
 
-  /* Catch SIGSEGV (and SIGINT): libsc then prints a backtrace before it aborts, which ends up in crash reports. */
+  /* Catch SIGSEGV (and SIGINT) and uncaught exceptions: libsc then prints a backtrace before it aborts, which ends up
+   * in crash reports. */
   sc_init (sc_MPI_COMM_WORLD, 1, 1, nullptr, SC_LP_ESSENTIAL);
+  std::set_terminate (abort_on_terminate);
   p4est_init (nullptr, SC_LP_ESSENTIAL);
   t8_init (log_priority (log_level));
 

@@ -67,5 +67,15 @@ test('session, pipeline, selection and display', async ({ page }) => {
   expect(file.suggestedFilename()).toMatch(/t8gui-state/);
 
   await page.screenshot({ path: 'test-results/smoke.png' });
+
+  // A crashing rank opens a popup with t8code's error and the trace; restarting replays the pipeline.
+  const status = await (await page.request.get('/api/status')).json();
+  process.kill(status.result.session.pids.at(-1), 'SIGSEGV');
+  const crash = page.getByRole('dialog', { name: 't8code crashed' });
+  await expect(crash.locator('.error')).toContainText('Caught signal SEGV');
+  await expect(crash.locator('.trace')).toContainText('Stack 0');
+  await crash.getByRole('button', { name: 'Restart worker' }).click();
+  await expect(crash).toHaveCount(0);
+  await expect(page.getByRole('treeitem', { name: /Adapted/ })).toContainText('387');
   expect(errors).toEqual([]);
 });

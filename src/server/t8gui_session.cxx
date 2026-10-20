@@ -123,8 +123,14 @@ t8gui_session::status () const
                        { "busy_since", busy_since },
                        { "journal_length", journal_entries.size () },
                        { "started_at", started_at } };
-  if (!crash_report.empty ()) {
-    s["crash_report"] = crash_report;
+  if (!last_crash.report.empty ()) {
+    s["crash_report"] = last_crash.report;
+  }
+  if (!last_crash.error.empty ()) {
+    s["crash_error"] = last_crash.error;
+  }
+  if (!last_crash.backtrace.empty ()) {
+    s["crash_backtrace"] = last_crash.backtrace;
   }
   if (current == state::running && hello_reply.is_object ()) {
     s["t8code_version"] = hello_reply.value ("t8code_version", "");
@@ -348,7 +354,7 @@ t8gui_session::start (int new_np, std::string &error)
     launch_command = command_line;
     open_streams = 2;
     loss_handled = false;
-    crash_report.clear ();
+    last_crash = t8gui_crash_info ();
   }
   threads.emplace_back (&t8gui_session::drain, this, new_child.stdout_fd, std::string ("worker"));
   threads.emplace_back (&t8gui_session::drain, this, new_child.stderr_fd, std::string ("worker-stderr"));
@@ -557,7 +563,7 @@ void
 t8gui_session::report_loss (const std::string &text, const nlohmann::json &command, bool by_user)
 {
   events.log ("server", text);
-  std::string report;
+  t8gui_crash_info crash_info;
   if (config.on_crash && !(by_user && command.is_null ())) {
     /* The last output (an abort message, a backtrace) may still be in the pipes. */
     wait_for_output (3000);
@@ -574,11 +580,11 @@ t8gui_session::report_loss (const std::string &text, const nlohmann::json &comma
                 { "hello", hello_reply },
                 { "journal", journal_entries } };
     }
-    report = config.on_crash (crash);
+    crash_info = config.on_crash (crash);
   }
   {
     std::lock_guard<std::mutex> lock (state_mutex);
-    crash_report = report;
+    last_crash = crash_info;
     busy_command.clear ();
   }
   set_state (by_user ? state::stopped : state::crashed, text);

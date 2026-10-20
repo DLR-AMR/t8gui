@@ -29,6 +29,10 @@ export interface SessionStatus {
   started_at: number;
   /** Directory of the crash report about the last worker (report.md, replay.json and input files). */
   crash_report?: string;
+  /** The lines in which the last worker reported its abort (message and location, or the signal). */
+  crash_error?: string;
+  /** The stack the last worker printed before it aborted, with function names where known. */
+  crash_backtrace?: string;
   t8code_version?: string;
   t8code_debug?: boolean;
   capabilities?: { vtk: boolean; occ: boolean; subelements: boolean };
