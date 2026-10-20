@@ -51,7 +51,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
 - **MPI:**
   - Pick the number of processes at start; you can restart with a different number at any time.
   - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition.
-  - A crashed worker (a t8code abort, a segmentation fault or an uncaught exception) does not take the GUI down. A popup shows t8code's error message, the backtrace and the path of the crash report, and restarts the worker.
+  - A crashed worker (a t8code abort, a segmentation fault or an uncaught exception) does not take the GUI down. A popup shows what t8code printed before the crash and the path of the crash report, and restarts the worker.
   - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)).
 - **Interface:**
   - Light and dark themes, following the system or set explicitly.

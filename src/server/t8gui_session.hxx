@@ -39,9 +39,9 @@
 /** What is known about a crash of the worker (see t8gui_session_config::on_crash). */
 struct t8gui_crash_info
 {
-  std::string report;    /**< Directory of the crash report, empty if none was written. */
-  std::string error;     /**< The lines in which the worker reported the abort (message, location or signal). */
-  std::string backtrace; /**< The stack the worker printed before it aborted, with function names where known. */
+  std::string report; /**< Directory of the crash report, empty if none was written. */
+  std::string output; /**< What all ranks printed, unchanged: since the crashed command started, or since the worker
+                           started if it was idle. */
 };
 
 struct t8gui_session_config

@@ -238,9 +238,9 @@ write_pipeline (std::ostringstream &out, const json &objects)
   write_level (write_level, -1, 0);
 }
 
-/** The stack frames that libsc printed since \a since, with function names and source files from addr2line where it
- * finds them: the bare offsets in the log only mean something for this very build of the worker. Empty if libsc
- * printed no stack. */
+/** The stack frames that libsc printed since \a since, with function names and source files from addr2line: the bare
+ * offsets in the log only mean something for this very build of the worker. Empty if no frame is in the worker or
+ * addr2line is not available. */
 std::string
 resolve_backtrace (const json &lines, double since, const std::string &worker)
 {
@@ -266,13 +266,9 @@ resolve_backtrace (const json &lines, double since, const std::string &worker)
       offsets.push_back (offset);
     }
   }
-  std::string printed;
-  for (const std::string &frame : frames) {
-    printed += frame + "\n";
-  }
   const std::string addr2line = t8gui_find_executable ("addr2line");
   if (offsets.empty () || addr2line.empty ()) {
-    return printed;
+    return std::string ();
   }
   std::vector<std::string> argv = { addr2line, "-C", "-f", "-e", worker };
   for (const std::string &offset : offsets) {
@@ -284,7 +280,7 @@ resolve_backtrace (const json &lines, double since, const std::string &worker)
   }
   std::string output;
   if (t8gui_run (argv, output, 30) != 0) {
-    return printed;
+    return std::string ();
   }
   /* Two lines per address: the function, and file:line with "??" or "?" where unknown. */
   std::map<std::string, std::string> names;
@@ -314,20 +310,14 @@ resolve_backtrace (const json &lines, double since, const std::string &worker)
   return result;
 }
 
-/** The lines in which libsc reported an abort since \a since: the message and the source location, or the signal it
- * caught. The worker reports uncaught exceptions the same way. The stack is left out. */
+/** What the ranks printed since \a since, as they printed it (stdout and stderr). */
 std::string
-abort_message (const json &lines, double since)
+worker_output (const json &lines, double since)
 {
   std::string result;
   for (const json &line : lines) {
-    const std::string text = line.value ("text", std::string ());
-    if (line.value ("time", 0.0) < since) {
-      continue;
-    }
-    if ((text.find ("] Abort: ") != std::string::npos && text.find ("] Abort: Obtained ") == std::string::npos)
-        || text.find ("] Caught signal ") != std::string::npos) {
-      result += text + "\n";
+    if (line.value ("time", 0.0) >= since && line.value ("source", std::string ()).rfind ("worker", 0) == 0) {
+      result += line.value ("text", std::string ()) + "\n";
     }
   }
   return result;
@@ -359,9 +349,10 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
 {
   const double now = now_seconds ();
   const json lines = app.events.recent_logs (std::numeric_limits<size_t>::max ());
+  const json command = crash.contains ("command") ? crash["command"] : json ();
   t8gui_crash_info info;
-  info.error = abort_message (lines, crash.value ("started_at", 0.0));
-  info.backtrace = resolve_backtrace (lines, crash.value ("started_at", 0.0), app.config.worker);
+  info.output = worker_output (
+    lines, command.is_object () ? crash.value ("command_started", 0.0) : crash.value ("started_at", 0.0));
   std::error_code ec;
   const fs::path base (app.config.report_dir);
   fs::create_directories (base, ec);
@@ -384,7 +375,6 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
 
   /* The steps to reproduce it: the pipeline, then the command that was running. */
   json steps = crash.contains ("journal") && crash["journal"].is_array () ? crash["journal"] : json::array ();
-  const json command = crash.contains ("command") ? crash["command"] : json ();
   const json crashed = command.is_object ()
                          ? json { { "cmd", command.value ("cmd", "") }, { "args", object_member (command, "args") } }
                          : json ();
@@ -446,10 +436,10 @@ t8gui_write_crash_report (t8gui_app &app, const json &crash)
   else {
     out << "None: the worker died while it was idle.\n\n";
   }
-  if (!info.backtrace.empty ()) {
-    out << "## Backtrace\n\nThe stack that libsc printed, with the function names in the worker where addr2line found "
-           "them:\n\n```text\n"
-        << info.backtrace << "```\n\n";
+  const std::string backtrace = resolve_backtrace (lines, crash.value ("started_at", 0.0), app.config.worker);
+  if (!backtrace.empty ()) {
+    out << "## Backtrace\n\nThe stack that libsc printed, with the function names in the worker:\n\n```text\n"
+        << backtrace << "```\n\n";
   }
 
   out << "## Pipeline\n\n";

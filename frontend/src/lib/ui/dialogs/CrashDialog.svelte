@@ -5,6 +5,12 @@
 
   const session = $derived(app.session);
   let restarting = $state(false);
+  let output = $state<HTMLPreElement>();
+
+  // The crash is at the end of the output.
+  $effect(() => {
+    if (output && session?.crash_output) output.scrollTop = output.scrollHeight;
+  });
 
   function close() {
     app.dialog = null;
@@ -22,18 +28,11 @@
 <Modal title="t8code crashed" width="760px" onclose={close}>
   <p class="message">{session?.message}</p>
 
-  <h4>Error</h4>
-  {#if session?.crash_error}
-    <pre class="error">{session.crash_error}</pre>
+  <h4>Output</h4>
+  {#if session?.crash_output}
+    <pre class="output" bind:this={output}>{session.crash_output}</pre>
   {:else}
-    <p class="muted">The worker printed no error message.</p>
-  {/if}
-
-  <h4>Trace</h4>
-  {#if session?.crash_backtrace}
-    <pre class="trace">{session.crash_backtrace}</pre>
-  {:else}
-    <p class="muted">The worker printed no stack trace.</p>
+    <p class="muted">The worker printed nothing.</p>
   {/if}
 
   <h4>Crash report</h4>
@@ -62,23 +61,17 @@
   p {
     margin: 0;
   }
-  pre {
+  .output {
+    max-height: 360px;
     margin: 0;
     padding: 8px 10px;
+    border: 1px solid var(--border);
     border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--text);
     font: 12px/18px var(--mono);
     white-space: pre;
     overflow: auto;
-  }
-  .error {
-    background: var(--danger-soft);
-    color: var(--text);
-  }
-  .trace {
-    max-height: 280px;
-    border: 1px solid var(--border);
-    background: var(--panel-2);
-    color: var(--text-2);
   }
   .path {
     color: var(--text);

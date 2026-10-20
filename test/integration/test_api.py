@@ -230,8 +230,8 @@ def main():
               "the crash report has the pipeline, and replay.json its steps")
         check("Caught signal SEGV" in report and (shutil.which("addr2line") is None or "sc_signal_handler" in report),
               "the crash report has the log with the backtrace")
-        check("Caught signal SEGV" in session.get("crash_error", "")
-              and "] Stack " in session.get("crash_backtrace", ""), "the session has the error and the trace")
+        check("Caught signal SEGV" in session.get("crash_output", "") and "] Stack " in session["crash_output"],
+              "the session has what the worker printed before the crash")
         status, data = client.request("GET", "/api/crash-report")
         check(status == 200 and data.decode() == report, "the crash report can be downloaded")
         _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
@@ -263,7 +263,7 @@ def main():
               "the crash report names the command, and replay.json ends with it")
         check("## Backtrace" not in report, "the report has no backtrace of the previous worker")
         _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
-        check(reply["ok"] and not {"crash_report", "crash_error", "crash_backtrace"} & reply["result"]["session"].keys(),
+        check(reply["ok"] and not {"crash_report", "crash_output"} & reply["result"]["session"].keys(),
               "a new worker has no crash report")
         rank_pids = reply["result"]["session"]["pids"]
 

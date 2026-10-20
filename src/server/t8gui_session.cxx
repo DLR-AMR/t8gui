@@ -126,11 +126,8 @@ t8gui_session::status () const
   if (!last_crash.report.empty ()) {
     s["crash_report"] = last_crash.report;
   }
-  if (!last_crash.error.empty ()) {
-    s["crash_error"] = last_crash.error;
-  }
-  if (!last_crash.backtrace.empty ()) {
-    s["crash_backtrace"] = last_crash.backtrace;
+  if (!last_crash.output.empty ()) {
+    s["crash_output"] = last_crash.output;
   }
   if (current == state::running && hello_reply.is_object ()) {
     s["t8code_version"] = hello_reply.value ("t8code_version", "");

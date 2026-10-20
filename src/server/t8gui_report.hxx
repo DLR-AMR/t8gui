@@ -34,7 +34,7 @@ struct t8gui_app;
 
 /** Write a crash report into a new directory below the report directory of \a app.
  * \param [in] crash  The circumstances, as passed to t8gui_session_config::on_crash.
- * \return the path of the new directory, empty if the report could not be written (the reason is logged), and the
- *         abort message and backtrace that the worker printed. */
+ * \return the path of the new directory, empty if the report could not be written (the reason is logged), and what
+ *         the worker printed before the crash. */
 t8gui_crash_info
 t8gui_write_crash_report (t8gui_app &app, const nlohmann::json &crash);
