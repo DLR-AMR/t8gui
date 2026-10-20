@@ -144,6 +144,18 @@ def main():
         check(client.request("GET", "/api/status", extra_headers={"Host": "evil.example"})[0] == 403,
               "foreign Host headers are rejected")
 
+        # A second server on the taken port: --strict-port fails, otherwise the next free port is used.
+        second = [args.server, "--port", str(port), "--token", TOKEN, "--worker", args.worker]
+        strict = subprocess.run(second + ["--strict-port"], capture_output=True, text=True, timeout=30)
+        check(strict.returncode != 0 and "cannot listen" in strict.stderr, "--strict-port fails on a taken port")
+        fallback = subprocess.Popen(second, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            banner = next((line for line in fallback.stdout if "Open in your browser" in line), "")
+            check(banner and f":{port}/" not in banner, "the next free port is used if the port is taken")
+        finally:
+            fallback.terminate()
+            fallback.wait(timeout=30)
+
         _, reply = client.json("POST", "/api/session/start", {"np": 2})
         check(reply["ok"] and reply["result"]["session"]["state"] == "running", "worker starts on 2 processes")
         check(bool(reply["result"]["session"]["t8code_version"]), "worker reports its t8code version")

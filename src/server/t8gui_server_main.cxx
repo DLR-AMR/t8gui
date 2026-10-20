@@ -343,6 +343,10 @@ main (int argc, char **argv)
   server.set_payload_max_length (static_cast<size_t> (config.max_upload_mb) << 20);
   server.set_read_timeout (300);
   server.set_write_timeout (300);
+  /* cpp-httplib sets SO_REUSEPORT by default, which lets a second server listen on a port that is in use, so
+   * --strict-port and the search for a free port would never notice a taken port. SO_REUSEADDR alone still allows a
+   * restart on the same port while connections of the previous server linger. */
+  server.set_socket_options ([] (socket_t sock) { httplib::set_socket_opt (sock, SOL_SOCKET, SO_REUSEADDR, 1); });
   t8gui_install_routes (server, app);
 
   int port = config.port;
@@ -352,6 +356,8 @@ main (int argc, char **argv)
       bound = true;
       break;
     }
+    /* A failed bind marks the server as decommissioned, so that every later bind fails too; stop () resets that. */
+    server.stop ();
   }
   if (!bound) {
     std::fprintf (stderr, "t8gui: cannot listen on %s:%d\n", config.host.c_str (), config.port);
