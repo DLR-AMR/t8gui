@@ -20,6 +20,7 @@ export interface MeshPayload {
   origin: [number, number, number];
   bbox: [number, number, number, number, number, number];
   mpiSize: number;
+  /** Cells of each rank, in cell order; empty if no rank stands out (a replicated cmesh). */
   cellsPerRank: number[];
   points: Float32Array;
   cellTypes: Uint8Array;

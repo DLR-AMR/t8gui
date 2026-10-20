@@ -33,7 +33,8 @@
  *   connectivity  u32       point ids of each cell in VTK corner order, cells concatenated
  * Field arrays (role "field"): tree_id (u32), level (u8, forests only), volume (f32).
  * Implicit fields: the global element id is the cell index, and the owning rank follows from
- * "cells_per_rank" (cells are ordered by rank, i.e. along the space-filling curve).
+ * "cells_per_rank" (cells are ordered by rank, i.e. along the space-filling curve). For a cmesh these are the trees
+ * each rank owns (t8gui_cmesh_trees_per_rank), empty for a replicated cmesh.
  */
 
 #pragma once

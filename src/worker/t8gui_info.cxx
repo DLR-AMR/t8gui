@@ -58,6 +58,23 @@ t8gui_cmesh_owned_trees (t8gui_worker &worker, t8_cmesh_t cmesh, t8_gloidx_t &fi
   num_owned = static_cast<t8_locidx_t> (std::max (0LL, end - covered));
 }
 
+std::vector<long long>
+t8gui_cmesh_trees_per_rank (t8gui_worker &worker, t8_cmesh_t cmesh)
+{
+  if (!t8_cmesh_is_partitioned (cmesh)) {
+    return {};
+  }
+  t8_gloidx_t first_owned;
+  t8_locidx_t num_owned;
+  t8gui_cmesh_owned_trees (worker, cmesh, first_owned, num_owned);
+  long long local_owned = num_owned;
+  std::vector<long long> trees_per_rank (worker.size);
+  const int mpiret = sc_MPI_Allgather (&local_owned, 1, sc_MPI_LONG_LONG_INT, trees_per_rank.data (), 1,
+                                       sc_MPI_LONG_LONG_INT, worker.ctrl);
+  SC_CHECK_MPI (mpiret);
+  return trees_per_rank;
+}
+
 t8gui_json
 t8gui_cmesh_info (t8gui_worker &worker, t8_cmesh_t cmesh)
 {
@@ -76,12 +93,6 @@ t8gui_cmesh_info (t8gui_worker &worker, t8_cmesh_t cmesh)
     = sc_MPI_Allreduce (local_classes, classes, T8_ECLASS_COUNT, sc_MPI_LONG_LONG_INT, sc_MPI_SUM, worker.ctrl);
   SC_CHECK_MPI (mpiret);
 
-  long long local_owned = num_owned;
-  std::vector<long long> trees_per_rank (worker.size);
-  mpiret = sc_MPI_Allgather (&local_owned, 1, sc_MPI_LONG_LONG_INT, trees_per_rank.data (), 1, sc_MPI_LONG_LONG_INT,
-                             worker.ctrl);
-  SC_CHECK_MPI (mpiret);
-
   t8gui_json tree_classes = t8gui_json::array ();
   for (const long long c : classes) {
     tree_classes.push_back (c);
@@ -91,7 +102,7 @@ t8gui_cmesh_info (t8gui_worker &worker, t8_cmesh_t cmesh)
            { "num_elements", static_cast<long long> (t8_cmesh_get_num_trees (cmesh)) },
            { "partitioned", t8_cmesh_is_partitioned (cmesh) != 0 },
            { "tree_classes", tree_classes },
-           { "trees_per_rank", trees_per_rank },
+           { "trees_per_rank", t8gui_cmesh_trees_per_rank (worker, cmesh) },
            { "max_level", 0 } };
 }
 

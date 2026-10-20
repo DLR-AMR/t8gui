@@ -610,6 +610,10 @@ t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char
     forest = t8_forest_new_uniform (object.cmesh, worker.scheme_reference (t8gui_scheme_kind::default_scheme), 0, 0,
                                     worker.comm);
   }
+  /* The ranks of a cmesh's cells are the ranks that own its trees, not those of the forest it is drawn with. The cells
+   * come in the order of the trees, as do the ranks' trees. */
+  const t8gui_json cells_per_rank_of_cmesh
+    = is_forest ? t8gui_json () : t8gui_json (t8gui_cmesh_trees_per_rank (worker, object.cmesh));
   const quantizer q = make_quantizer (worker, t8_forest_get_cmesh (forest));
   local_mesh mesh (static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest)) + 16);
   extract_local (forest, is_forest && object.scheme == t8gui_scheme_kind::subelement, is_forest, q, mesh);
@@ -669,7 +673,7 @@ t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char
                         { "origin", { q.origin[0], q.origin[1], q.origin[2] } },
                         { "bbox", { lo[0], lo[1], lo[2], hi[0], hi[1], hi[2] } },
                         { "mpi_size", worker.size },
-                        { "cells_per_rank", cell_counts } };
+                        { "cells_per_rank", is_forest ? t8gui_json (cell_counts) : cells_per_rank_of_cmesh } };
   payload_builder builder;
   builder.add ("points", "f32", 3, merged.points, { { "role", "geometry" } });
   builder.add ("cell_types", "u8", 1, shapes, { { "role", "geometry" } });

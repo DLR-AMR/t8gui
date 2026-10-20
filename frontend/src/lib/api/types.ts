@@ -46,6 +46,7 @@ export interface CmeshInfo {
   num_elements: number;
   partitioned: boolean;
   tree_classes: number[];
+  /** Trees owned by each rank; empty for a replicated cmesh, where every rank holds every tree. */
   trees_per_rank: number[];
   max_level: number;
 }

@@ -28,7 +28,7 @@ export function fieldOptions(mesh: MeshPayload): FieldOption[] {
   const has = (name: string) => mesh.fields.some((f) => f.name === name);
   if (has('level')) options.push({ id: 'level', label: 'Refinement level', kind: 'ordinal' });
   options.push({ id: 'tree_id', label: 'Tree', kind: 'categorical' });
-  if (mesh.mpiSize > 1) options.push({ id: 'mpi_rank', label: 'MPI rank', kind: 'categorical' });
+  if (mesh.cellsPerRank.length > 1) options.push({ id: 'mpi_rank', label: 'MPI rank', kind: 'categorical' });
   options.push({ id: 'shape', label: 'Element shape', kind: 'categorical' });
   options.push({ id: 'element_id', label: mesh.kind === 'forest' ? 'Element id (SFC order)' : 'Tree id (order)', kind: 'continuous' });
   if (has('volume')) {

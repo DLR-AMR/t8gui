@@ -198,6 +198,16 @@ def main():
         msh = client.command("cmesh.msh", path=os.path.join(os.path.abspath(args.data),
                                                             "circlesquare_hybrid_hole.msh"))
         check(msh["info"]["num_trees"] == 196, "Gmsh file is read")
+        # The cells of a cmesh are drawn on the ranks that own its trees, as its info counts them. A replicated cmesh
+        # (every rank holds every tree) has no ranks at all.
+        cells_per_rank = {}
+        for c in (cmesh, msh):
+            _, data = client.request("GET", f"/api/objects/{c['id']}/mesh")
+            cells_per_rank[c["id"]] = decode_payload(data)[2]["cells_per_rank"]
+        check(not cmesh["info"]["partitioned"] and cmesh["info"]["trees_per_rank"] == cells_per_rank[cmesh["id"]] == []
+              and msh["info"]["partitioned"] and sum(msh["info"]["trees_per_rank"]) == 196
+              and msh["info"]["trees_per_rank"] == cells_per_rank[msh["id"]],
+              "the ranks of a cmesh's cells are those of its trees, and a replicated cmesh has none")
         # t8gui hands every .msh file to t8code, which reports what it cannot read.
         old_format = tempfile.mkdtemp(prefix="t8gui-test-msh-")
         with open(os.path.join(old_format, "quad.msh"), "w") as f:
