@@ -266,6 +266,7 @@
           <CmeshOptions bind:values={cmeshOptions} />
         {:else if sniff.format === 'vtk'}
           <p>VTK file. {app.sources?.capabilities.vtk ? 'Read with t8code’s VTK reader.' : 'This t8code was built without VTK.'}</p>
+          <CmeshOptions bind:values={cmeshOptions} unavailable="t8code’s VTK reader sets up the cmesh itself, so these options cannot be set for it." />
         {:else if sniff.format === 'openfoam' && sniff.openfoam}
           <dl>
             <dt>Format</dt>
@@ -290,6 +291,7 @@
             {/if}
           </dl>
           <p class="muted note">Opening hands the case to t8code’s OpenFOAM reader, which reads constant/polyMesh next to this file.</p>
+          <CmeshOptions bind:values={cmeshOptions} unavailable="t8code’s OpenFOAM reader sets up the cmesh itself, so these options cannot be set for it." />
         {:else}
           <p class="muted">Unsupported file type.</p>
         {/if}

@@ -2,8 +2,9 @@
   import { app } from '../state/app.svelte';
 
   /** The cmesh options of the worker's catalog as checkboxes. \a values holds the changed ones by name; the worker
-   * fills in the defaults of the others. */
-  let { values = $bindable() }: { values: Record<string, boolean> } = $props();
+   * fills in the defaults of the others. \a unavailable says why a source takes no options: they are then shown
+   * greyed out at t8code's defaults. */
+  let { values = $bindable(), unavailable = '' }: { values: Record<string, boolean>; unavailable?: string } = $props();
   const options = $derived(app.sources?.cmesh_options ?? []);
 </script>
 
@@ -13,14 +14,15 @@
     <label class="option">
       <input
         type="checkbox"
-        checked={values[option.name] ?? option.default}
-        disabled={!option.effective}
+        checked={unavailable ? option.default : (values[option.name] ?? option.default)}
+        disabled={!!unavailable || !option.effective}
         onchange={(e) => (values[option.name] = e.currentTarget.checked)}
       />
       {option.label}
     </label>
-    <p class="muted note">{option.description}{#if option.note}{' '}{option.note}{/if}</p>
+    <p class="muted note">{option.description}{#if option.note && !unavailable}{' '}{option.note}{/if}</p>
   {/each}
+  {#if unavailable}<p class="muted note reason">{unavailable}</p>{/if}
 {/if}
 
 <style>
@@ -38,5 +40,8 @@
   .note {
     margin: 0 0 6px 22px;
     font-size: 12px;
+  }
+  .reason {
+    margin-left: 0;
   }
 </style>
