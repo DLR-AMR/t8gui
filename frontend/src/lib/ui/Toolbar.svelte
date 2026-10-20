@@ -113,7 +113,12 @@
     <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} title="Adapt the forest">
       <ActionIcon name="adapt" />
     </button>
-    <button class="icon-btn" disabled={!plainForest || (app.session?.np ?? 1) < 2} onclick={() => quickFilter('forest.partition')} title="Repartition the forest">
+    <button
+      class="icon-btn"
+      disabled={!(canForest || plainForest) || (app.session?.np ?? 1) < 2}
+      onclick={() => (canForest ? app.openDialog('partition', { cmesh: active?.id }) : quickFilter('forest.partition'))}
+      title={canForest ? 'Partition the cmesh…' : 'Repartition the forest'}
+    >
       <ActionIcon name="partition" />
     </button>
     <button class="icon-btn" disabled={!plainForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">

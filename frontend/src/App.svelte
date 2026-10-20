@@ -16,6 +16,7 @@
   import OpenDialog from './lib/ui/dialogs/OpenDialog.svelte';
   import ExampleDialog from './lib/ui/dialogs/ExampleDialog.svelte';
   import ForestDialog from './lib/ui/dialogs/ForestDialog.svelte';
+  import PartitionDialog from './lib/ui/dialogs/PartitionDialog.svelte';
   import AdaptDialog from './lib/ui/dialogs/AdaptDialog.svelte';
   import AboutDialog from './lib/ui/dialogs/AboutDialog.svelte';
   import ReportDialog from './lib/ui/dialogs/ReportDialog.svelte';
@@ -142,6 +143,7 @@
 {#if app.dialog === 'open'}<OpenDialog />{/if}
 {#if app.dialog === 'example'}<ExampleDialog />{/if}
 {#if app.dialog === 'forest'}<ForestDialog />{/if}
+{#if app.dialog === 'partition'}<PartitionDialog />{/if}
 {#if app.dialog === 'adapt'}<AdaptDialog />{/if}
 {#if app.dialog === 'about'}<AboutDialog />{/if}
 {#if app.dialog === 'report'}<ReportDialog />{/if}

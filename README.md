@@ -4,7 +4,7 @@ A self-hosted, browser-based GUI for [t8code](https://github.com/DLR-AMR/t8code)
 
 - load meshes
 - inspect cmeshes and forests in a ParaView-like pipeline
-- create, adapt, partition and balance forests
+- create, adapt, partition and balance forests, and repartition cmeshes
 - color and select elements in a 3D view
 
 `t8gui` is an application you run yourself, not a website. A small C++ server serves the interface on `localhost`. It starts t8code with the number of MPI processes you choose in the browser.
@@ -25,6 +25,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - VTK files, if t8code was built with VTK.
   - OpenFOAM cases, opened through the `.foam` file in the case directory and read from `constant/polyMesh` by t8code's OpenFOAM reader.
   - Cmesh options for examples, Gmsh files and p4est connectivities, such as turning off the negative volume check of a debug build of t8code. t8code's OpenFOAM and VTK readers set up the cmesh themselves and take none.
+  - Repartition of a cmesh: evenly by t8code, or with the first tree of each process chosen by hand. Ranges chosen by hand fit only the number of processes they were made for, so a replay on another number stops there.
 - **Forests:**
   - Uniform refinement with the default, standalone or subelement scheme.
   - Adaptation by sphere, plane, level, random or the selected elements (refine, coarsen or delete).
@@ -51,7 +52,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Actions on the selection: refine, coarsen, delete, hide and isolate.
 - **MPI:**
   - Pick the number of processes at start; you can restart with a different number at any time.
-  - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition.
+  - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition. Only a cmesh partition with hand-chosen ranges needs the same number of processes.
   - A crashed worker (a t8code abort, a segmentation fault or an uncaught exception) does not take the GUI down. A popup shows what t8code printed before the crash and the path of the crash report, and restarts the worker.
   - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)). For a problem that did not crash, such as a mesh that looks wrong, the bug button in the toolbar writes such a report on request.
 - **Interface:**

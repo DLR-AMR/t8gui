@@ -20,6 +20,7 @@
 
 #include <t8_element/t8_element.h>
 #include <t8_forest/t8_forest_geometrical.h>
+#include <t8_data/t8_shmem.h>
 #include <t8_forest/t8_forest_subelement.hxx>
 #include <t8_schemes/t8_subelement/t8_subelement.hxx>
 #include <t8_vector/t8_vec.h>
@@ -598,4 +599,91 @@ t8gui_forest_discard_subelements (t8_forest_t from)
 {
   t8_forest_ref (from);
   return t8_forest_discard_subelements (from);
+}
+
+bool
+t8gui_cmesh_partition_validate (t8gui_worker &worker, const t8gui_object &cmesh, t8gui_json &args, std::string &error)
+{
+  const std::string mode = args.value ("mode", "uniform");
+  if (mode == "uniform") {
+    t8gui_scheme_kind scheme;
+    if (!t8gui_scheme_from_name (args.value ("scheme", "default"), scheme)) {
+      error = "scheme must be default, standalone or subelement";
+      return false;
+    }
+    const t8gui_json level = args.value ("level", t8gui_json (0));
+    const int max_level = max_level_for (worker, scheme, cmesh.info.at ("tree_classes"));
+    if (!level.is_number_integer () || level.get<long long> () < 0 || level.get<long long> () > max_level) {
+      error = "level must be an integer in [0, " + std::to_string (max_level) + "] for this mesh and scheme";
+      return false;
+    }
+    args["mode"] = mode;
+    args["scheme"] = t8gui_scheme_name (scheme);
+    args["level"] = level;
+    args.erase ("first_trees");
+    return true;
+  }
+  if (mode != "ranges") {
+    error = "mode must be uniform or ranges";
+    return false;
+  }
+  if (!args.contains ("first_trees") || !args["first_trees"].is_array ()) {
+    error = "ranges need 'first_trees', the first tree of each process";
+    return false;
+  }
+  const t8gui_json &first_trees = args["first_trees"];
+  if (first_trees.size () != static_cast<size_t> (worker.size)) {
+    error = "the ranges give the first tree of " + std::to_string (first_trees.size ())
+            + " processes, but t8code runs on " + std::to_string (worker.size)
+            + "; partition the cmesh again for this number of processes";
+    return false;
+  }
+  const long long num_trees = cmesh.info.at ("num_trees").get<long long> ();
+  long long previous = 0;
+  for (size_t p = 0; p < first_trees.size (); ++p) {
+    const t8gui_json &first = first_trees[p];
+    if (!first.is_number_integer () || first.get<long long> () < previous || first.get<long long> () > num_trees
+        || (p == 0 && first.get<long long> () != 0)) {
+      error = "the first trees must start at 0, must not decrease and must be at most " + std::to_string (num_trees)
+              + " (the number of trees); process " + std::to_string (p) + " breaks this";
+      return false;
+    }
+    previous = first.get<long long> ();
+  }
+  args["mode"] = mode;
+  args.erase ("level");
+  args.erase ("scheme");
+  return true;
+}
+
+t8_cmesh_t
+t8gui_cmesh_partition (t8gui_worker &worker, t8_cmesh_t from, const t8gui_json &args)
+{
+  t8_cmesh_t cmesh;
+  t8_cmesh_init (&cmesh);
+  /* t8_cmesh_commit drops a reference of the cmesh it derives from. */
+  t8_cmesh_ref (from);
+  t8_cmesh_set_derive (cmesh, from);
+  if (args.at ("mode") == "uniform") {
+    t8gui_scheme_kind scheme;
+    t8gui_scheme_from_name (args.at ("scheme").get<std::string> (), scheme);
+    t8_cmesh_set_partition_uniform (cmesh, args.at ("level").get<int> (), worker.scheme_reference (scheme));
+  }
+  else {
+    /* The offsets live in shared memory; set it up as t8code does for its own offsets. */
+    t8_shmem_init (worker.comm);
+    t8_shmem_set_type (worker.comm, T8_SHMEM_BEST_TYPE);
+    t8_shmem_array_t offsets = t8_cmesh_alloc_offsets (worker.size, worker.comm);
+    if (t8_shmem_array_start_writing (offsets)) {
+      const t8gui_json &first_trees = args.at ("first_trees");
+      for (int p = 0; p < worker.size; ++p) {
+        t8_shmem_array_set_gloidx (offsets, p, first_trees.at (p).get<t8_gloidx_t> ());
+      }
+      t8_shmem_array_set_gloidx (offsets, worker.size, t8_cmesh_get_num_trees (from));
+    }
+    t8_shmem_array_end_writing (offsets);
+    t8_cmesh_set_partition_offsets (cmesh, offsets);
+  }
+  t8_cmesh_commit (cmesh, worker.comm);
+  return cmesh;
 }

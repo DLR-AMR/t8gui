@@ -392,6 +392,23 @@ def main():
         check(not reply["ok"] and "could not read" in reply["error"]
               and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
               "t8code's reader reports an incomplete OpenFOAM case without crashing the worker")
+
+        # t8code repartitions a cmesh evenly, or by the first tree of each process. Those ranges are given per process,
+        # so a replay on another number of processes stops at them and says why.
+        even = client.command("cmesh.partition", cmesh=msh["id"], mode="uniform", level=1)
+        ranges = client.command("cmesh.partition", cmesh=msh["id"], mode="ranges", first_trees=[0, 150])
+        check(even["parent"] == msh["id"] and even["info"]["partitioned"] and even["info"]["trees_per_rank"] == [98, 98]
+              and ranges["parent"] == msh["id"] and ranges["info"]["trees_per_rank"] == [150, 46],
+              "a cmesh is repartitioned evenly or by the first tree of each process")
+        _, reply = client.json("POST", "/api/session/start", {"np": 3, "replay": True})
+        _, status = client.json("GET", "/api/status")
+        replayed = {o["id"]: o for o in client.json("GET", "/api/objects")[1]["result"]}
+        check(not reply["ok"] and "(cmesh.partition) failed" in reply["error"]
+              and "partition the cmesh again for this number of processes" in reply["error"]
+              and status["result"]["session"]["state"] == "running"
+              and replayed[even["id"]]["info"]["trees_per_rank"] == [66, 65, 65] and ranges["id"] not in replayed,
+              "ranges for two processes are refused on three, after the steps before them are replayed")
+        rank_pids = status["result"]["session"]["pids"]
     finally:
         server.send_signal(signal.SIGTERM)
         try:

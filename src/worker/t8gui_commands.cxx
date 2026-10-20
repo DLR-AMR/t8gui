@@ -151,13 +151,14 @@ hello (t8gui_worker &worker)
            { "p4est", t8gui_p4est_catalog () } };
 }
 
-/** Store a new cmesh object and return its metadata. */
+/** Store a new cmesh object, derived from the object \a parent (-1 for a source), and return its metadata. */
 t8gui_json
-add_cmesh (t8gui_worker &worker, t8_cmesh_t cmesh, const std::string &name, const t8gui_json &request)
+add_cmesh (t8gui_worker &worker, t8_cmesh_t cmesh, const std::string &name, const t8gui_json &request, int parent = -1)
 {
   t8gui_object object;
   object.kind = t8gui_object_kind::cmesh;
   object.cmesh = cmesh;
+  object.parent = parent;
   object.name = name;
   object.source = { { "cmd", request.at ("cmd") }, { "args", request.at ("args") } };
   object.info = t8gui_cmesh_info (worker, cmesh);
@@ -302,6 +303,13 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
       return fail ("cannot read " + path);
     }
     return true;
+  }
+  if (cmd == "cmesh.partition") {
+    const t8gui_object *cmesh = lookup (worker, args, "cmesh", 0, error);
+    if (cmesh == nullptr) {
+      return fail (error);
+    }
+    return t8gui_cmesh_partition_validate (worker, *cmesh, args, error) ? true : fail (error);
   }
   if (cmd == "forest.uniform") {
     const t8gui_object *cmesh = lookup (worker, args, "cmesh", 0, error);
@@ -464,6 +472,14 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     else {
       result = add_cmesh (worker, cmesh, name_or (args, name), request);
     }
+  }
+  else if (cmd == "cmesh.partition") {
+    const t8gui_object &from = *worker.find (args.at ("cmesh").get<int> ());
+    t8_cmesh_t cmesh = t8gui_cmesh_partition (worker, from.cmesh, args);
+    const std::string name = args.at ("mode") == "uniform"
+                               ? "Partitioned (level " + std::to_string (args.at ("level").get<int> ()) + ")"
+                               : "Partitioned (custom ranges)";
+    result = add_cmesh (worker, cmesh, name_or (args, name), request, from.id);
   }
   else if (cmd == "forest.uniform") {
     const t8gui_object &cmesh = *worker.find (args.at ("cmesh").get<int> ());

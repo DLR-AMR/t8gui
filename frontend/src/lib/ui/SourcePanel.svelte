@@ -14,6 +14,7 @@
     'cmesh.openfoam': 'OpenFOAM case',
     'cmesh.p4est': 'p4est connectivity',
     'cmesh.vtk': 'VTK file',
+    'cmesh.partition': 'Partition',
     'forest.uniform': 'Uniform refinement',
     'forest.adapt': 'Adaptation',
     'forest.partition': 'Partition',
@@ -60,6 +61,7 @@
 <div class="actions">
   {#if !isForest}
     <button class="btn primary" onclick={() => app.openDialog('forest', { cmesh: object.id })}>New forest…</button>
+    <button class="btn" disabled={(app.session?.np ?? 1) < 2} onclick={() => app.openDialog('partition', { cmesh: object.id })}>Partition…</button>
   {:else if hasSubelements}
     <button class="btn" onclick={() => app.run('forest.discard_subelements', { forest: object.id })}>Discard subelements</button>
   {:else}

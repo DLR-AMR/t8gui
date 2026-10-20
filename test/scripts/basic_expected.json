@@ -44,5 +44,11 @@
   "44": { "num_elements": 1, "options": { "negative_volume_check": false } },
   "45": { "error": "unknown cmesh option 'check_everything'" },
   "46": { "error": "cmesh option 'negative_volume_check' must be true or false" },
-  "47": { "error": "takes no cmesh options" }
+  "47": { "error": "takes no cmesh options" },
+  "48": { "num_elements": 196 },
+  "49": { "num_cells": 196 },
+  "50": { "num_elements": 784, "levels": [0, 784] },
+  "51": { "error": "partition the cmesh again for this number of processes" },
+  "52": { "error": "level must be an integer in [0, 29]" },
+  "53": { "error": "is not a cmesh" }
 }

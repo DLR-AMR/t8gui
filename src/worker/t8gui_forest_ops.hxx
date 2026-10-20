@@ -18,7 +18,7 @@
 
 /** \file t8gui_forest_ops.hxx
  * Construction of forests: uniform refinement, adaptation by several criteria, partition, balance and the
- * subelement operations.
+ * subelement operations; and the repartition of a cmesh.
  *
  * All construction functions are collective and keep the source object alive: they take an extra reference
  * of the source cmesh/forest before handing it to t8code, which consumes one reference.
@@ -76,3 +76,17 @@ t8gui_forest_remove_hanging_nodes (t8_forest_t from, bool balanced);
 /** Remove all subelements of a forest that has subelements. Collective. */
 t8_forest_t
 t8gui_forest_discard_subelements (t8_forest_t from);
+
+/** Validate and normalize a cmesh repartition request on rank 0. \a args holds the source cmesh and a mode:
+ * - "uniform": t8code divides the elements of a uniform refinement to \a level (default 0, one element per tree) with
+ *   \a scheme (default "default") evenly among the processes; a tree may then be shared by neighboring processes.
+ * - "ranges": \a first_trees lists the first tree of each process, one entry per process: starting at 0, not
+ *   decreasing, at most the number of trees. A process gets the trees up to the next process's first tree, so it is
+ *   empty if both are equal. Since the list depends on the number of processes, a replay on another number fails.
+ */
+bool
+t8gui_cmesh_partition_validate (t8gui_worker &worker, const t8gui_object &cmesh, t8gui_json &args, std::string &error);
+
+/** Repartition a cmesh as validated by \ref t8gui_cmesh_partition_validate. Collective. */
+t8_cmesh_t
+t8gui_cmesh_partition (t8gui_worker &worker, t8_cmesh_t from, const t8gui_json &args);
