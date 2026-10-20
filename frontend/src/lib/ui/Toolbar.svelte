@@ -1,24 +1,16 @@
 <script lang="ts">
   import {
-    Box,
     Bug,
-    Camera,
     Download,
     FolderOpen,
     Info,
-    Maximize,
     Monitor,
     Moon,
-    Move,
-    Orbit,
     PanelRight,
-    Rotate3d,
     Shapes,
     Save,
-    SquareDashedMousePointer,
     SquareTerminal,
     Sun,
-    ZoomIn,
   } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
   import ActionIcon from './ActionIcon.svelte';
@@ -26,14 +18,7 @@
   import { fieldOptions } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
   import type { Representation } from '../viewer/display';
-  import type { InteractionMode } from '../viewer/Viewer';
 
-  const modes: { mode: InteractionMode; label: string; key: string; icon: typeof Rotate3d }[] = [
-    { mode: 'rotate', label: 'Rotate', key: 'R', icon: Rotate3d },
-    { mode: 'pan', label: 'Pan', key: 'P', icon: Move },
-    { mode: 'zoom', label: 'Zoom', key: 'Z', icon: ZoomIn },
-    { mode: 'select', label: 'Select elements', key: 'S', icon: SquareDashedMousePointer },
-  ];
 
   const representations: { id: Representation; label: string }[] = [
     { id: 'surface-edges', label: 'Surface with edges' },
@@ -73,15 +58,6 @@
   }
   function cycleTheme() {
     app.setTheme(app.theme === 'system' ? 'light' : app.theme === 'light' ? 'dark' : 'system');
-  }
-  async function screenshot() {
-    const blob = await app.viewer?.screenshot();
-    if (!blob) return;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `t8gui-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
-    link.click();
-    URL.revokeObjectURL(link.href);
   }
   async function quickFilter(cmd: string) {
     if (active) await app.run(cmd, { forest: active.id });
@@ -133,20 +109,6 @@
     </button>
   </div>
 
-  <div class="group" role="radiogroup" aria-label="Mouse mode">
-    {#each modes as m (m.mode)}
-      <button
-        class="icon-btn"
-        class:active={app.mode === m.mode}
-        role="radio"
-        aria-checked={app.mode === m.mode}
-        use:tooltip={{ label: m.label, keys: m.key }}
-        onclick={() => (app.mode = m.mode)}
-      >
-        <m.icon size={16} />
-      </button>
-    {/each}
-  </div>
 
   <div class="group display" aria-label="Display of the active object">
     <select class="representation" disabled={!display} value={display?.representation ?? 'surface-edges'} onchange={setRepresentation} title="Representation">
@@ -164,17 +126,6 @@
     {/if}
   </div>
 
-  <div class="group" aria-label="Camera">
-    <button class="icon-btn" onclick={() => app.viewer?.fit()} use:tooltip={{ label: 'Fit to view', keys: 'F' }}><Maximize size={16} /></button>
-    {#each [['+x', '+X'], ['-x', '−X'], ['+y', '+Y'], ['-y', '−Y'], ['+z', '+Z'], ['-z', '−Z']] as [view, label], i (view)}
-      <button class="icon-btn view" onclick={() => app.viewer?.setView(view as never)} use:tooltip={{ label: `Look along ${label}`, keys: String(i + 1) }}>{label}</button>
-    {/each}
-    <button class="icon-btn" onclick={() => app.viewer?.setView('iso')} use:tooltip={{ label: 'Isometric view', keys: '0' }}><Box size={16} /></button>
-    <button class="icon-btn" class:active={!app.perspective} onclick={() => (app.perspective = !app.perspective)} use:tooltip={{ label: 'Orthographic projection' }}>
-      <Orbit size={16} />
-    </button>
-    <button class="icon-btn" onclick={screenshot} use:tooltip={{ label: 'Save a screenshot (PNG)' }}><Camera size={16} /></button>
-  </div>
 
   <div class="spacer"></div>
 
@@ -234,30 +185,10 @@
   .display {
     gap: 6px;
   }
-  .view {
-    width: 28px;
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-strong);
-  }
-  /* Narrow windows: the six axis views stay on the keys 1-6, so their buttons go first. */
-  @media (max-width: 1500px) {
-    .view {
-      display: none;
-    }
-  }
-  /* Narrower still: icons without their words (the tooltips keep them), and narrower selects. */
-  @media (max-width: 1300px) {
+  /* Narrow windows: icons without their words (the tooltips keep them). */
+  @media (max-width: 1150px) {
     .label {
       display: none;
-    }
-    .representation {
-      width: 130px;
-    }
-    .field {
-      width: 120px;
-    }
-    .colormap {
-      width: 90px;
     }
     .group {
       padding: 0 3px;

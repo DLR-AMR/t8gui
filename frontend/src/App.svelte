@@ -3,6 +3,7 @@
   import { app, load, save } from './lib/state/app.svelte';
   import { Viewer, type ViewName } from './lib/viewer/Viewer';
   import Toolbar from './lib/ui/Toolbar.svelte';
+  import ViewToolbar from './lib/ui/ViewToolbar.svelte';
   import PipelineBrowser from './lib/ui/PipelineBrowser.svelte';
   import Inspector from './lib/ui/Inspector.svelte';
   import SelectionPanel from './lib/ui/SelectionPanel.svelte';
@@ -116,6 +117,8 @@
       <Inspector />
     </aside>
     <Splitter orientation="vertical" bind:size={leftWidth} min={220} max={560} label="Width of the left panels" initial={LAYOUT.left} />
+    <div class="view-column">
+    <ViewToolbar />
     <section class="viewport-area">
       <div class="viewport" bind:this={container}></div>
       <Legend />
@@ -143,6 +146,7 @@
         </div>
       {/if}
     </section>
+    </div>
     {#if app.selectionPanelOpen}
       <Splitter orientation="vertical" bind:size={rightWidth} min={240} max={560} invert label="Width of the selection panel" initial={LAYOUT.right} />
       <aside class="right"><SelectionPanel /></aside>
@@ -196,7 +200,14 @@
   .right {
     border-left: 1px solid var(--border);
   }
+  .view-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
   .viewport-area {
+    flex: 1;
     position: relative;
     min-width: 0;
     min-height: 0;
