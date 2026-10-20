@@ -179,7 +179,7 @@ When stuck or confused:
   - `mpiexec -n 2 build/src/worker/t8gui-worker --selftest <file.msh> <dim> <level>`
 - **Reports from the user** (`t8gui-crash-<date>-<time>/`, or `t8gui-report-<date>-<time>/` with the user's description and `screenshot.png` for a problem that did not crash; attached to issues as the `.tar.gz` of that directory; see `README.md`):
   - `report.md` has the commit the binary was built from, the command that crashed, the pipeline, the backtrace and the full log.
-  - Reproduce with the worker command given there (`t8gui-worker --script replay.json`, run in the report directory).
+  - Reproduce with the worker command given there (`t8gui-worker --script replay.json`, run in the report directory). Reports name input files without their directory and include only uploaded ones (in `files/`): put the others next to `replay.json`.
   - If that commit is not `HEAD`, check whether later changes matter.
 - **Format:** `clang-format -i <files>`, version 17.
 - **Build variants:** OpenCASCADE or VTK (see `INSTALL.md`), or an installed t8code (`-DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<prefix>/cmake`).

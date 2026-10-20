@@ -10,7 +10,7 @@
 <p>
   You are welcome to <a href={api.issueUrl} target="_blank" rel="noreferrer">open an issue</a> about it on GitHub.
   {#if archive}
-    Please attach this file, which holds the whole report: <a href={api.reportUrl(archive)} download>download it</a>.
+    Please attach this <a href={api.reportUrl(archive)} download>file</a>, which holds the whole report.
   {:else}
     Please attach the files of this directory; packing them into one file failed (the console shows why).
   {/if}

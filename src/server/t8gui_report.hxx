@@ -24,7 +24,8 @@
  *  - replay.json: the pipeline steps and the command that crashed, for t8gui-worker --script;
  *  - screenshot.png: the view in the browser, if the user sent one with a report;
  *  - files/: copies of uploaded input files, which are deleted when the server stops.
- * The directory is also packed into <directory>.tar.gz next to it, the one file to attach to an issue.
+ * The directory is also packed into <directory>.tar.gz next to it, the one file to attach to an issue. Since reports
+ * are meant to be shared, they name neither the user nor the machine, nor the directories of input files.
  */
 
 #pragma once

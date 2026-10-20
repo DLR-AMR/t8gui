@@ -23,6 +23,7 @@
 #include "t8gui_revision.hxx"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -152,8 +153,10 @@ script_text (const json &steps)
   return text + "]\n";
 }
 
-/** Copy the input files of \a steps that lie in the session directory into \a directory and point the steps to the
- * copies (relative to \a directory). \return one Markdown list item per input file. */
+/** Copy the input files of \a steps that lie in the session directory (uploads) into \a directory and point the steps
+ * to the copies (relative to \a directory). Other input files are not copied, and the steps name them without their
+ * directory, which says nothing that helps and may say who the user is. \return one Markdown list item per input
+ * file. */
 std::vector<std::string>
 keep_inputs (json &steps, const fs::path &session_dir, const fs::path &directory)
 {
@@ -180,13 +183,17 @@ keep_inputs (json &steps, const fs::path &session_dir, const fs::path &directory
     }
     if (!is_inside (path, session_dir)) {
       for (const fs::path &file : files) {
-        notes.push_back ("- `" + file.string () + "` (" + describe_file (file) + ")");
+        notes.push_back ("- `" + file.filename ().string () + "` (" + describe_file (file)
+                         + "): not included; put it next to `replay.json`");
       }
+      args["path"] = path.filename ().string ();
       continue;
     }
-    const std::string temporary = "`" + path.string () + "`, a temporary file that is deleted when the server stops";
+    const std::string temporary = "an uploaded file, which is deleted when the server stops";
     if (copied_bytes + size > max_copied_bytes) {
-      notes.push_back ("- " + temporary + ": not copied, too large (" + format_size (size) + ")");
+      notes.push_back ("- `" + path.filename ().string () + "`, " + temporary + ": not copied, too large ("
+                       + format_size (size) + ")");
+      args["path"] = path.filename ().string ();
       continue;
     }
     const fs::path target = fs::path ("files") / std::to_string (i + 1);
@@ -195,7 +202,9 @@ keep_inputs (json &steps, const fs::path &session_dir, const fs::path &directory
       copied = copied && fs::copy_file (file, directory / target / file.filename (), ec);
     }
     if (!copied) {
-      notes.push_back ("- " + temporary + ": could not be copied (" + ec.message () + ")");
+      notes.push_back ("- `" + path.filename ().string () + "`, " + temporary + ": could not be copied ("
+                       + ec.message () + ")");
+      args["path"] = path.filename ().string ();
       continue;
     }
     copied_bytes += size;
@@ -203,6 +212,45 @@ keep_inputs (json &steps, const fs::path &session_dir, const fs::path &directory
     notes.push_back ("- `" + args["path"].get<std::string> () + "`: copy of " + temporary);
   }
   return notes;
+}
+
+/** Replace each \a from in \a text that stands on its own (not inside a longer name) by \a to. */
+void
+replace_name (std::string &text, const std::string &from, const std::string &to)
+{
+  if (from.empty ()) {
+    return;
+  }
+  const auto in_name = [] (char c) { return std::isalnum (static_cast<unsigned char> (c)) || c == '-' || c == '_'; };
+  size_t pos = 0;
+  while ((pos = text.find (from, pos)) != std::string::npos) {
+    const size_t end = pos + from.size ();
+    if ((pos > 0 && in_name (text[pos - 1])) || (end < text.size () && in_name (text[end]))) {
+      pos = end;
+      continue;
+    }
+    text.replace (pos, from.size (), to);
+    pos += to.size ();
+  }
+}
+
+/** Reports are meant to be shared, so they say neither who ran t8gui nor on which machine: the worker is named
+ * without its directory, the home directory becomes ~ (also in the log, which has paths) and the host name <host>
+ * (Open MPI puts it into its messages). */
+std::string
+anonymize (std::string text, const std::string &worker, const std::string &hostname)
+{
+  replace_name (text, worker, fs::path (worker).filename ().string ());
+  const char *home = std::getenv ("HOME");
+  std::string home_directory = home != nullptr ? home : "";
+  while (home_directory.size () > 1 && home_directory.back () == '/') {
+    home_directory.pop_back ();
+  }
+  if (home_directory.size () > 1) {
+    replace_name (text, home_directory, "~");
+  }
+  replace_name (text, hostname, "<host>");
+  return text;
 }
 
 /** The pipeline as a nested Markdown list, from the objects' parent links. */
@@ -418,18 +466,10 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
         << (capabilities.value ("vtk", false) ? "with" : "without") << " VTK, "
         << (capabilities.value ("occ", false) ? "with" : "without") << " OpenCASCADE\n";
   }
-  out << "- **MPI:** " << np << " process" << (np == 1 ? "" : "es");
-  if (hello.contains ("pids")) {
-    out << " (pids";
-    for (const json &pid : hello["pids"]) {
-      out << " " << pid.dump ();
-    }
-    out << ")";
-  }
-  out << ", " << server.value ("mpi", "") << "\n";
+  out << "- **MPI:** " << np << " process" << (np == 1 ? "" : "es") << ", " << server.value ("mpi", "") << "\n";
   out << "- **Started with:** `" << crash.value ("launch", "") << "`\n";
-  out << "- **Host:** " << server.value ("hostname", "") << ", " << server.value ("cores", 0) << " cores, "
-      << machine.sysname << " " << machine.release << " " << machine.machine << "\n\n";
+  out << "- **Machine:** " << server.value ("cores", 0) << " cores, " << machine.sysname << " " << machine.release
+      << " " << machine.machine << "\n\n";
 
   if (!crashed) {
     out << "## Problem\n\n" << (description.empty () ? "The user did not describe it." : description) << "\n\n";
@@ -469,7 +509,7 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
   out << "## Reproduce\n\n`replay.json` holds the "
       << counted (static_cast<long long> (steps.size ()) - (command.is_object () ? 1 : 0), "pipeline step")
       << (command.is_object () ? " and, last, the command that was running" : "")
-      << ". To run them without the GUI:\n\n```sh\ncd '" << directory.string () << "'\n";
+      << ". To run them without the GUI, in the report's directory:\n\n```sh\n";
   std::string launcher = app.config.launcher == "none" ? std::string () : app.config.launcher;
   const size_t np_position = launcher.find ("{np}");
   if (np_position != std::string::npos) {
@@ -490,7 +530,9 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
   write_log (out, lines);
   out << "````\n";
 
-  if (!write_file (directory / "replay.json", script) || !write_file (directory / "report.md", out.str ())
+  const std::string hostname = server.value ("hostname", "");
+  if (!write_file (directory / "replay.json", anonymize (script, app.config.worker, hostname))
+      || !write_file (directory / "report.md", anonymize (out.str (), app.config.worker, hostname))
       || (!screenshot.empty () && !write_file (directory / "screenshot.png", screenshot))) {
     app.events.log ("server", "Could not write the " + kind + " into " + directory.string ());
     return info;

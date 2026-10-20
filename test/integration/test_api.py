@@ -264,6 +264,10 @@ def main():
               "the crash report has the pipeline, and replay.json its steps")
         check("Caught signal SEGV" in report and (shutil.which("addr2line") is None or "sc_signal_handler" in report),
               "the crash report has the log with the backtrace")
+        words = set(report.replace("[", " ").replace(":", " ").split())
+        check(os.path.expanduser("~") not in report and socket.gethostname() not in words
+              and "circlesquare_hybrid_hole.msh" in [step["args"].get("path") for step in replay],
+              "the crash report names neither the user nor the machine, nor the directories of input files")
         check("Caught signal SEGV" in session.get("crash_output", "") and "] Stack " in session["crash_output"],
               "the session has what the worker printed before the crash")
         name = os.path.basename(session["crash_report"])
