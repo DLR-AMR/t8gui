@@ -56,9 +56,7 @@
     }
     const ok = await app.confirm({
       title: `Delete ${object.name} from the pipeline?`,
-      message:
-        (derived ? `The ${derived === 1 ? 'object' : `${derived} objects`} derived from it go too. ` : '') +
-        'Files on disk are not touched.',
+      message: derived ? `The ${derived === 1 ? 'object' : `${derived} objects`} derived from it go too.` : '',
       action: 'Delete',
       danger: true,
     });

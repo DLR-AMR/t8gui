@@ -14,6 +14,7 @@ export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'f
 /** A question for the themed confirmation dialog (see AppState.confirm). */
 export interface ConfirmRequest {
   title: string;
+  /** More about the consequences; may be empty. */
   message: string;
   /** Label of the button that agrees. */
   action: string;

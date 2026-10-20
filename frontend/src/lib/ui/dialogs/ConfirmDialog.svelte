@@ -14,7 +14,7 @@
 
 {#if request}
   <Modal title={request.title} width="420px" onclose={() => answer(false)}>
-    <p>{request.message}</p>
+    {#if request.message}<p>{request.message}</p>{/if}
     {#snippet footer()}
       <button class="btn" onclick={() => answer(false)}>Cancel</button>
       <button class="btn primary" class:danger={request.danger} onclick={() => answer(true)}>{request.action}</button>
