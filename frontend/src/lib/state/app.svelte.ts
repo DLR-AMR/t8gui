@@ -284,6 +284,12 @@ class AppState {
     await this.run('object.rename', { id, name });
   }
 
+  /** Write an object with t8code's VTK writer next to the server's working directory. */
+  async exportVtk(object: PipelineObject) {
+    const result = await this.run<{ prefix: string }>('object.export_vtk', { id: object.id, name: object.name });
+    if (result) this.notify('success', `Wrote ${result.prefix}.pvtu / .vtu`, 8000);
+  }
+
   async remove(id: number) {
     const result = await this.run<{ deleted: number[] }>('object.delete', { id });
     if (result) {

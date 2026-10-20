@@ -3,6 +3,8 @@
   import ActionIcon from './ActionIcon.svelte';
   import { app } from '../state/app.svelte';
   import { tooltip } from './tooltip';
+  import Menu, { type MenuItem } from './Menu.svelte';
+  import { objectActions } from './objectActions';
 
   /** Forests show the operation that created them. */
   function forestIcon(cmd: string) {
@@ -68,15 +70,50 @@
     return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(n);
   }
 
+  let list: HTMLUListElement;
+  let menu = $state<{ object: PipelineObject; x: number; y: number } | null>(null);
+
+  function menuItems(object: PipelineObject): (MenuItem | null)[] {
+    return [
+      { label: app.visibility[object.id] ? 'Hide' : 'Show', keys: 'Space', run: () => app.toggleVisibility(object.id) },
+      { label: 'Rename', keys: 'F2', run: () => startRename(object) },
+      null,
+      ...objectActions(object).map((a) => ({ label: a.label, disabled: a.disabled, run: a.run })),
+      null,
+      { label: 'Delete from the pipeline', keys: 'Del', danger: true, run: () => remove(object) },
+    ];
+  }
+
+  function openMenu(object: PipelineObject, x: number, y: number) {
+    app.setActive(object.id);
+    menu = { object, x, y };
+  }
+
+  /** Make the row of \a id the active one and give it the focus. */
+  function goTo(id: number | undefined) {
+    if (id === undefined) return;
+    app.setActive(id);
+    list.querySelector<HTMLElement>(`[data-object="${id}"]`)?.focus();
+  }
+
+  // The tree's keys follow the WAI-ARIA tree pattern: arrows move, Space shows or hides, Enter activates.
   function keydown(event: KeyboardEvent, object: PipelineObject) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      app.setActive(object.id);
-    } else if (event.key === 'F2') {
-      startRename(object);
-    } else if (event.key === 'Delete') {
-      void remove(object);
-    }
+    const index = rows.findIndex((r) => r.object.id === object.id);
+    if (event.key === 'ArrowDown') goTo(rows[index + 1]?.object.id);
+    else if (event.key === 'ArrowUp') goTo(rows[index - 1]?.object.id);
+    else if (event.key === 'Home') goTo(rows[0]?.object.id);
+    else if (event.key === 'End') goTo(rows[rows.length - 1]?.object.id);
+    else if (event.key === 'ArrowLeft') goTo(app.object(object.parent)?.id);
+    else if (event.key === 'ArrowRight') goTo(rows.find((r) => r.object.parent === object.id)?.object.id);
+    else if (event.key === 'Enter') app.setActive(object.id);
+    else if (event.key === ' ') app.toggleVisibility(object.id);
+    else if (event.key === 'F2') startRename(object);
+    else if (event.key === 'Delete') void remove(object);
+    else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      openMenu(object, rect.left + 24, rect.bottom);
+    } else return;
+    event.preventDefault();
   }
 </script>
 
@@ -85,15 +122,20 @@
   {#if rows.length === 0}
     <p class="empty muted">{app.running ? 'Open a file or create an example mesh.' : 'Start t8code to begin.'}</p>
   {/if}
-  <ul role="tree" aria-label="Pipeline objects">
-    {#each rows as { object, depth } (object.id)}
+  <ul role="tree" aria-label="Pipeline objects" bind:this={list}>
+    {#each rows as { object, depth }, i (object.id)}
       <li
         role="treeitem"
         aria-selected={app.activeId === object.id}
         class:active={app.activeId === object.id}
         style:padding-left="{8 + depth * 16}px"
-        tabindex="0"
+        data-object={object.id}
+        tabindex={app.activeId === object.id || (i === 0 && !rows.some((r) => r.object.id === app.activeId)) ? 0 : -1}
         onclick={() => app.setActive(object.id)}
+        oncontextmenu={(e) => {
+          e.preventDefault();
+          openMenu(object, e.clientX, e.clientY);
+        }}
         onkeydown={(e) => keydown(e, object)}
         ondblclick={() => startRename(object)}
       >
@@ -139,6 +181,7 @@
     {/each}
   </ul>
 </section>
+{#if menu}<Menu items={menuItems(menu.object)} x={menu.x} y={menu.y} onclose={() => (menu = null)} />{/if}
 
 <style>
   .pipeline {

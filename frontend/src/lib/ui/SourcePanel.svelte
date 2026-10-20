@@ -2,13 +2,10 @@
   import type { PipelineObject } from '../api/types';
   import { app } from '../state/app.svelte';
   import { COMMAND_LABELS } from './labels';
+  import { objectActions } from './objectActions';
 
   let { object }: { object: PipelineObject } = $props();
   const parent = $derived(app.object(object.parent));
-  const isForest = $derived(object.kind === 'forest');
-  const hasSubelements = $derived(!!object.info.subelements);
-  const subelementScheme = $derived(object.info.scheme === 'subelement');
-
 
   function value(v: unknown): string {
     if (Array.isArray(v)) return v.length > 8 ? `${v.length} values` : `[${v.join(', ')}]`;
@@ -20,11 +17,6 @@
   // Cmesh options, named as in the dialogs.
   const optionLabels = $derived(Object.fromEntries((app.sources?.cmesh_options ?? []).map((o) => [o.name, o.label])));
   const options = $derived(Object.entries((object.source.args.options ?? {}) as Record<string, unknown>));
-
-  async function exportVtk() {
-    const result = await app.run<{ prefix: string }>('object.export_vtk', { id: object.id, name: object.name });
-    if (result) app.notify('success', `Wrote ${result.prefix}.pvtu / .vtu`, 8000);
-  }
 </script>
 
 <dl class="facts">
@@ -46,20 +38,9 @@
 
 <h4>Next steps</h4>
 <div class="actions">
-  {#if !isForest}
-    <button class="btn primary" onclick={() => app.openDialog('forest', { cmesh: object.id })}>New forest…</button>
-    <button class="btn" disabled={(app.session?.np ?? 1) < 2} onclick={() => app.openDialog('partition', { cmesh: object.id })}>Partition…</button>
-  {:else if hasSubelements}
-    <button class="btn" onclick={() => app.run('forest.discard_subelements', { forest: object.id })}>Discard subelements</button>
-  {:else}
-    <button class="btn primary" onclick={() => app.openDialog('adapt', { forest: object.id })}>Adapt…</button>
-    <button class="btn" onclick={() => app.run('forest.balance', { forest: object.id })}>Balance</button>
-    <button class="btn" disabled={(app.session?.np ?? 1) < 2} onclick={() => app.run('forest.partition', { forest: object.id })}>Partition</button>
-    {#if subelementScheme}
-      <button class="btn" onclick={() => app.run('forest.remove_hanging_nodes', { forest: object.id })} title="Balances first if needed">Remove hanging nodes</button>
-    {/if}
-  {/if}
-  <button class="btn" onclick={exportVtk}>Export VTK</button>
+  {#each objectActions(object) as action (action.id)}
+    <button class="btn" class:primary={action.primary} disabled={!!action.disabled} title={action.disabled ?? action.hint} onclick={action.run}>{action.label}</button>
+  {/each}
 </div>
 
 <style>
