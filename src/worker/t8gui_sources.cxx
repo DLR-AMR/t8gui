@@ -244,7 +244,7 @@ examples ()
       "Hybrid",
       "A unit square made of 2 quads and 4 triangles.",
       {},
-      [] (t8_cmesh_t *c, const t8gui_json &, sc_MPI_Comm comm, int) { t8_cmesh_new_2D_hypercube_hybrid (*c, comm); },
+      [] (t8_cmesh_t *c, const t8gui_json &, sc_MPI_Comm comm, int) { t8_cmesh_new_hypercube_hybrid_2D (*c, comm); },
       nullptr },
     { "full_hybrid",
       "Full hybrid",

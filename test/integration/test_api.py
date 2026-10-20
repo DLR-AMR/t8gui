@@ -145,7 +145,7 @@ def main():
 
         _, reply = client.json("POST", "/api/session/start", {"np": 2})
         check(reply["ok"] and reply["result"]["session"]["state"] == "running", "worker starts on 2 processes")
-        check(reply["result"]["session"]["t8code_version"] == "4.0.0-26.10", "worker reports t8code 4.0.0-26.10")
+        check(bool(reply["result"]["session"]["t8code_version"]), "worker reports its t8code version")
         _, reply = client.json("POST", "/api/session/start", {"np": 99})
         check(not reply["ok"], "too many processes are refused")
 

@@ -2,7 +2,7 @@
 
 This guide builds t8gui on **Ubuntu 24.04 or 22.04**, also under WSL2 on Windows. It takes about five minutes.
 
-You don't need a t8code installation: the build downloads t8code v4.0.0-26.10 with libsc and p4est and builds them into t8gui.
+You don't need a t8code installation: the build downloads t8code (the release or commit named in `cmake/t8code-version.txt`) with libsc and p4est and builds them into t8gui.
 
 ## 1. Install the packages
 

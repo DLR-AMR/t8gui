@@ -92,7 +92,9 @@ def main():
                 counts = [len(face["neighbors"]) for face in (result.get("faces") or [])]
                 check(rid, "neighbor counts", counts, want["neighbor_counts"])
         if "hello" in want:
-            check(rid, "t8code_version", result.get("t8code_version"), want["hello"]["t8code_version"])
+            # Any t8code release or commit can be built (cmake/t8code-version.txt), so only check that it is reported.
+            if not result.get("t8code_version"):
+                failures.append(f"request {rid}: no t8code_version")
             check(rid, "examples", len(result.get("examples", [])), want["hello"]["num_examples"])
             check(rid, "mpi_size", result.get("mpi_size"), args.np)
         if "deleted" in want:

@@ -32,7 +32,7 @@ t8gui is also a test bench for t8code. Sometimes t8code aborts, gives wrong resu
 | Part | Technology |
 |---|---|
 | Server `t8gui` (`src/server/`) | C++20, cpp-httplib, nlohmann/json; does not link t8code |
-| Worker `t8gui-worker` (`src/worker/`) | C++20, MPI, t8code v4.0.0-26.10 with libsc and p4est, fetched and linked statically |
+| Worker `t8gui-worker` (`src/worker/`) | C++20, MPI, t8code (release or commit in `cmake/t8code-version.txt`) with libsc and p4est, fetched and linked statically |
 | Shared code (`src/common/`) | frame protocol, sockets |
 | Web interface (`frontend/`) | Svelte 5 (runes), TypeScript, Vite, three.js, lucide icons; nothing loaded from CDNs |
 | Build | CMake ≥ 3.19 with FetchContent; Ninja |

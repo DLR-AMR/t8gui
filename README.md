@@ -60,7 +60,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
 
 ## Building
 
-You need Linux, CMake ≥ 3.19, a C++20 compiler, MPI (preferably MPICH), Git and Node.js ≥ 18. The first configure downloads t8code v4.0.0-26.10, which is then built along with t8gui.
+You need Linux, CMake ≥ 3.19, a C++20 compiler, MPI (preferably MPICH), Git and Node.js ≥ 18. The first configure downloads t8code (the release or commit named in `cmake/t8code-version.txt`), which is then built along with t8gui.
 
 ```sh
 cmake -S . -B build -G Ninja

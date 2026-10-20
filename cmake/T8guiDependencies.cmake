@@ -141,11 +141,17 @@ if (T8GUI_BUILD_WORKER)
     # t8code always fetches googletest; keep it out of our install tree.
     set (INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set (BUILD_GMOCK OFF CACHE BOOL "" FORCE)
-    # Download t8code without adding it yet (SOURCE_SUBDIR has no CMakeLists.txt).
+    # Download t8code without adding it yet (SOURCE_SUBDIR has no CMakeLists.txt). A release tag is cloned shallow;
+    # a commit hash needs the full history, because a shallow clone of a commit fails once it is no branch tip.
+    if (T8GUI_T8CODE_GIT_TAG MATCHES "^[0-9a-f]+$")
+      set (t8gui_t8code_shallow FALSE)
+    else ()
+      set (t8gui_t8code_shallow TRUE)
+    endif ()
     FetchContent_Declare (t8code
       GIT_REPOSITORY https://github.com/DLR-AMR/t8code.git
       GIT_TAG ${T8GUI_T8CODE_GIT_TAG}
-      GIT_SHALLOW TRUE
+      GIT_SHALLOW ${t8gui_t8code_shallow}
       SOURCE_SUBDIR t8gui-populate-only)
     FetchContent_MakeAvailable (t8code)
     # t8code fetches libsc, p4est and googletest shallow at pinned commits. A shallow clone of a commit only works
