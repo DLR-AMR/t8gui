@@ -53,7 +53,7 @@ test('session, pipeline, selection and display', async ({ page }) => {
 
   // Display settings: clip, space-filling curve, rank coloring, dark theme.
   await page.locator('label.field', { hasText: 'SFC curve' }).locator('input').check();
-  await page.locator('label.field', { hasText: 'Enabled' }).first().locator('input').check();
+  await page.getByRole('checkbox', { name: /Clip/ }).check();
   await page.getByLabel('Display of the active object').locator('select').nth(1).selectOption('mpi_rank');
   await expect(page.locator('.legend')).toContainText('Rank 1');
   await page.getByRole('button', { name: /Theme:/ }).click();

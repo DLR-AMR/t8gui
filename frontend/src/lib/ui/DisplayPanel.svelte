@@ -4,6 +4,7 @@
   import { fieldOptions, fieldValues, valueRange } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
   import type { DisplaySettings, Representation } from '../viewer/display';
+  import Section from './Section.svelte';
 
   let { object }: { object: PipelineObject } = $props();
 
@@ -42,7 +43,7 @@
   <p class="muted">No display settings.</p>
 {:else}
   {#if !mesh}<p class="muted note">Show the object (eye icon) to load its geometry.</p>{/if}
-  <h4>Representation</h4>
+  <Section id="representation" title="Representation">
   <label class="field">
     <span>Style</span>
     <select value={display.representation} onchange={(e) => update((d) => (d.representation = (e.target as HTMLSelectElement).value as Representation))}>
@@ -70,8 +71,9 @@
       <span class="slider"><input type="range" min="1" max="16" step="1" value={display.pointSize} oninput={(e) => update((d) => (d.pointSize = numberValue(e)))} /><span class="num">{display.pointSize}</span></span>
     </label>
   {/if}
+  </Section>
 
-  <h4>Coloring</h4>
+  <Section id="coloring" title="Coloring">
   <label class="field">
     <span>Color by</span>
     <select value={display.coloring.field} onchange={(e) => update((d) => { d.coloring.field = (e.target as HTMLSelectElement).value; d.coloring.range = null; })}>
@@ -85,18 +87,31 @@
         {#each COLORMAPS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
       </select>
     </label>
-    <label class="field">
+    <div class="field">
       <span>Range</span>
-      <span class="row">
-        <input type="checkbox" checked={!!display.coloring.range} onchange={(e) => update((d) => (d.coloring.range = (e.target as HTMLInputElement).checked && dataRange ? [...dataRange] : null))} />
-        {#if display.coloring.range}
-          <input type="number" value={display.coloring.range[0]} onchange={(e) => update((d) => (d.coloring.range = [numberValue(e), d.coloring.range![1]]))} />
-          <input type="number" value={display.coloring.range[1]} onchange={(e) => update((d) => (d.coloring.range = [d.coloring.range![0], numberValue(e)]))} />
-        {:else}
-          <span class="muted">auto{#if dataRange}{' '}({format(dataRange[0])} – {format(dataRange[1])}){/if}</span>
-        {/if}
+      <span class="segmented" role="radiogroup" aria-label="Range">
+        <button role="radio" aria-checked={!display.coloring.range} class:on={!display.coloring.range} onclick={() => update((d) => (d.coloring.range = null))}>Auto</button>
+        <button role="radio" aria-checked={!!display.coloring.range} class:on={!!display.coloring.range} onclick={() => update((d) => (d.coloring.range = d.coloring.range ?? (dataRange ? [...dataRange] : null)))}>Custom</button>
       </span>
-    </label>
+    </div>
+    <div class="field">
+      <span></span>
+      {#if display.coloring.range}
+        <span class="row">
+          <input type="number" aria-label="Lowest value" value={display.coloring.range[0]} onchange={(e) => update((d) => (d.coloring.range = [numberValue(e), d.coloring.range![1]]))} />
+          <span class="muted">to</span>
+          <input type="number" aria-label="Highest value" value={display.coloring.range[1]} onchange={(e) => update((d) => (d.coloring.range = [d.coloring.range![0], numberValue(e)]))} />
+        </span>
+      {:else}
+        <span class="muted num">{#if dataRange}{format(dataRange[0])} – {format(dataRange[1])}, the data{/if}</span>
+      {/if}
+    </div>
+    {#if display.coloring.range && dataRange}
+      <div class="field">
+        <span></span>
+        <span><button class="link" onclick={() => update((d) => (d.coloring.range = [...dataRange]))}>Reset to the data range</button></span>
+      </div>
+    {/if}
     {#if field.kind === 'continuous'}
       <label class="field">
         <span>Log scale</span>
@@ -115,13 +130,9 @@
     <span>SFC curve</span>
     <span><input type="checkbox" checked={display.sfcCurve} onchange={(e) => update((d) => (d.sfcCurve = (e.target as HTMLInputElement).checked))} /> in element order</span>
   </label>
+  </Section>
 
-  <h4>Clip <span class="muted">(whole elements)</span></h4>
-  <label class="field">
-    <span>Enabled</span>
-    <span><input type="checkbox" checked={display.clip.enabled} onchange={(e) => update((d) => (d.clip.enabled = (e.target as HTMLInputElement).checked))} /></span>
-  </label>
-  {#if display.clip.enabled}
+  <Section id="clip" title="Clip" hint="(whole elements)" enabled={display.clip.enabled} onenable={(on) => update((d) => (d.clip.enabled = on))}>
     <label class="field">
       <span>Normal</span>
       <span class="row">
@@ -135,14 +146,9 @@
       <span>Position</span>
       <span class="slider"><input type="range" min="0" max="1" step="0.01" value={display.clip.position} onchange={(e) => update((d) => (d.clip.position = numberValue(e)))} /><span class="num">{display.clip.position.toFixed(2)}</span></span>
     </label>
-  {/if}
+  </Section>
 
-  <h4>Threshold</h4>
-  <label class="field">
-    <span>Enabled</span>
-    <span><input type="checkbox" checked={display.threshold.enabled} onchange={(e) => enableThreshold((e.target as HTMLInputElement).checked)} /></span>
-  </label>
-  {#if display.threshold.enabled}
+  <Section id="threshold" title="Threshold" enabled={display.threshold.enabled} onenable={enableThreshold}>
     <label class="field">
       <span>Field</span>
       <select value={display.threshold.field} onchange={(e) => update((d) => { d.threshold.field = (e.target as HTMLSelectElement).value; [d.threshold.min, d.threshold.max] = thresholdRange(d.threshold.field); })}>
@@ -157,12 +163,45 @@
         <input type="number" value={display.threshold.max} onchange={(e) => update((d) => (d.threshold.max = numberValue(e)))} />
       </span>
     </label>
-  {/if}
+  </Section>
 {/if}
 
 <style>
-  h4:first-of-type {
-    margin-top: 4px;
+  div.field {
+    display: grid;
+    grid-template-columns: var(--label-col) 1fr;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--row-h);
+    color: var(--text-2);
+  }
+  .segmented {
+    display: inline-flex;
+    width: fit-content;
+    padding: 2px;
+    border-radius: var(--radius);
+    background: var(--panel-2);
+  }
+  .segmented button {
+    height: calc(var(--control-h) - 4px);
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .segmented button.on {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow-sm);
+  }
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-fg);
+    cursor: pointer;
   }
   .slider {
     display: grid;
@@ -186,7 +225,8 @@
     gap: 6px;
   }
   .row input[type='number'] {
-    width: 80px;
+    flex: 1;
+    width: 0;
   }
   .row .btn {
     min-width: 30px;

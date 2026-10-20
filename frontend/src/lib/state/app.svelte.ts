@@ -31,7 +31,7 @@ export interface Notice {
   timeout: number;
 }
 
-function load<T>(key: string, fallback: T): T {
+export function load<T>(key: string, fallback: T): T {
   try {
     const value = localStorage.getItem(key);
     return value === null ? fallback : (JSON.parse(value) as T);
@@ -40,7 +40,7 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
-function save(key: string, value: unknown) {
+export function save(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
