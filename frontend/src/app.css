@@ -308,6 +308,27 @@ h4 {
   color: var(--text-2);
 }
 
+/* ---- Tooltips (lib/ui/tooltip.ts) ---- */
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 300px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
+.tooltip .reason {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
 /* ---- Viewport ---- */
 .viewer-canvas {
   position: absolute;

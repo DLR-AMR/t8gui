@@ -24,7 +24,7 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.getByRole('button', { name: 'Hybrid square', exact: true }).click();
   await page.getByRole('button', { name: 'Create cmesh' }).click();
   await expect(page.getByRole('treeitem', { name: /Hybrid square/ })).toBeVisible();
-  await page.getByTitle('New forest from the cmesh').click();
+  await page.getByRole('button', { name: 'New forest from the cmesh' }).click();
   await page.locator('.modal input[type=number]').first().fill('3');
   await page.getByRole('button', { name: 'Create forest' }).click();
   await expect(page.getByRole('treeitem', { name: /Level 3/ })).toContainText('384');
@@ -56,13 +56,13 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.locator('label.field', { hasText: 'Enabled' }).first().locator('input').check();
   await page.getByLabel('Display of the active object').locator('select').nth(1).selectOption('mpi_rank');
   await expect(page.locator('.legend')).toContainText('Rank 1');
-  await page.getByTitle(/Theme:/).click();
-  await page.getByTitle(/Theme:/).click();
+  await page.getByRole('button', { name: /Theme:/ }).click();
+  await page.getByRole('button', { name: /Theme:/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // Saving the state downloads the pipeline.
   const download = page.waitForEvent('download');
-  await page.getByTitle('Save the pipeline and display settings').click();
+  await page.getByRole('button', { name: 'Save the pipeline and display settings' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/t8gui-state/);
 

@@ -2,6 +2,7 @@
   import { Eye, EyeOff, Box, Pencil, Trash2, LoaderCircle } from '@lucide/svelte';
   import ActionIcon from './ActionIcon.svelte';
   import { app } from '../state/app.svelte';
+  import { tooltip } from './tooltip';
 
   /** Forests show the operation that created them. */
   function forestIcon(cmd: string) {
@@ -92,7 +93,7 @@
           class="icon-btn eye"
           class:on={app.visibility[object.id]}
           aria-label={app.visibility[object.id] ? 'Hide' : 'Show'}
-          title={app.visibility[object.id] ? 'Hide' : 'Show'}
+          use:tooltip={{ label: app.visibility[object.id] ? 'Hide' : 'Show' }}
           onclick={(e) => {
             e.stopPropagation();
             app.toggleVisibility(object.id);
@@ -122,8 +123,8 @@
           <span class="name" title={object.name}>{object.name}</span>
           <span class="count num" title="{object.info.num_elements.toLocaleString()} {object.kind === 'cmesh' ? 'trees' : 'elements'}">{count(object)}</span>
           <span class="actions">
-            <button class="icon-btn" title="Rename (F2)" aria-label="Rename" onclick={(e) => { e.stopPropagation(); startRename(object); }}><Pencil size={13} /></button>
-            <button class="icon-btn" title="Delete" aria-label="Delete" onclick={(e) => { e.stopPropagation(); remove(object); }}><Trash2 size={13} /></button>
+            <button class="icon-btn" use:tooltip={{ label: 'Rename', keys: 'F2' }} onclick={(e) => { e.stopPropagation(); startRename(object); }}><Pencil size={13} /></button>
+            <button class="icon-btn" use:tooltip={{ label: 'Delete' }} onclick={(e) => { e.stopPropagation(); remove(object); }}><Trash2 size={13} /></button>
           </span>
         {/if}
       </li>

@@ -22,6 +22,7 @@
   } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
   import ActionIcon from './ActionIcon.svelte';
+  import { tooltip } from './tooltip';
   import { fieldOptions } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
   import type { Representation } from '../viewer/display';
@@ -50,6 +51,12 @@
   const isForest = $derived(app.running && active?.kind === 'forest');
   // Subelements must be discarded before a forest can be partitioned or balanced; adapting does that itself.
   const plainForest = $derived(isForest && !active?.info.subelements);
+  const notRunning = 'Start t8code first (in the status bar)';
+  const select = (what: string) => (app.running ? `Select ${what} in the pipeline` : notRunning);
+  const subelementReason = $derived(isForest && !plainForest ? 'Discard the subelements of this forest first (Source tab)' : null);
+  const partitionReason = $derived(
+    (app.session?.np ?? 1) < 2 ? 'Needs at least 2 processes: restart t8code with more (in the status bar)' : (subelementReason ?? select('a cmesh or a forest')),
+  );
 
   function setRepresentation(event: Event) {
     if (active) app.updateDisplay(active.id, (d) => (d.representation = (event.target as HTMLSelectElement).value as Representation));
@@ -91,37 +98,37 @@
   </div>
 
   <div class="group">
-    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('open')} title="Open a mesh file (Ctrl+O)" aria-label="Open">
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('open')} aria-label="Open" use:tooltip={{ label: 'Open a mesh file', keys: 'Ctrl+O', disabledReason: notRunning }}>
       <FolderOpen size={16} /> <span class="label">Open</span>
     </button>
-    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} title="Create a cmesh from t8code's examples" aria-label="Examples">
+    <button class="btn ghost" disabled={!app.running} onclick={() => app.openDialog('example')} aria-label="Examples" use:tooltip={{ label: "Create a cmesh from t8code's examples", disabledReason: notRunning }}>
       <Shapes size={16} /> <span class="label">Examples</span>
     </button>
-    <button class="icon-btn" disabled={!app.running || app.objects.length === 0} onclick={() => app.saveState()} title="Save the pipeline and display settings">
+    <button class="icon-btn" disabled={!app.running || app.objects.length === 0} onclick={() => app.saveState()} use:tooltip={{ label: 'Save the pipeline and display settings', disabledReason: app.running ? 'Nothing to save yet' : notRunning }}>
       <Save size={16} />
     </button>
-    <label class="icon-btn" class:disabled={!app.running} title="Load a saved pipeline (replays it)">
+    <label class="icon-btn" class:disabled={!app.running} use:tooltip={{ label: 'Load a saved pipeline (replays it)', disabledReason: notRunning }}>
       <Download size={16} />
       <input type="file" accept=".json,application/json" hidden disabled={!app.running} onchange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) app.loadState(f); (e.target as HTMLInputElement).value = ''; }} />
     </label>
   </div>
 
   <div class="group" aria-label="Filters">
-    <button class="icon-btn" disabled={!canForest} onclick={() => app.openDialog('forest', { cmesh: active?.id })} title="New forest from the cmesh">
+    <button class="icon-btn" disabled={!canForest} onclick={() => app.openDialog('forest', { cmesh: active?.id })} use:tooltip={{ label: 'New forest from the cmesh', disabledReason: select('a cmesh') }}>
       <ActionIcon name="forest" />
     </button>
-    <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} title="Adapt the forest">
+    <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('adapt', { forest: active?.id })} use:tooltip={{ label: 'Adapt the forest', disabledReason: select('a forest') }}>
       <ActionIcon name="adapt" />
     </button>
     <button
       class="icon-btn"
       disabled={!(canForest || plainForest) || (app.session?.np ?? 1) < 2}
       onclick={() => (canForest ? app.openDialog('partition', { cmesh: active?.id }) : quickFilter('forest.partition'))}
-      title={canForest ? 'Partition the cmesh…' : 'Repartition the forest'}
+      use:tooltip={{ label: canForest ? 'Partition the cmesh…' : 'Repartition the forest', disabledReason: partitionReason }}
     >
       <ActionIcon name="partition" />
     </button>
-    <button class="icon-btn" disabled={!plainForest} onclick={() => quickFilter('forest.balance')} title="2:1 balance the forest">
+    <button class="icon-btn" disabled={!plainForest} onclick={() => quickFilter('forest.balance')} use:tooltip={{ label: '2:1 balance the forest', disabledReason: subelementReason ?? select('a forest') }}>
       <ActionIcon name="balance" />
     </button>
   </div>
@@ -133,7 +140,7 @@
         class:active={app.mode === m.mode}
         role="radio"
         aria-checked={app.mode === m.mode}
-        title="{m.label} ({m.key})"
+        use:tooltip={{ label: m.label, keys: m.key }}
         onclick={() => (app.mode = m.mode)}
       >
         <m.icon size={16} />
@@ -158,33 +165,33 @@
   </div>
 
   <div class="group" aria-label="Camera">
-    <button class="icon-btn" onclick={() => app.viewer?.fit()} title="Fit to view (F)"><Maximize size={16} /></button>
+    <button class="icon-btn" onclick={() => app.viewer?.fit()} use:tooltip={{ label: 'Fit to view', keys: 'F' }}><Maximize size={16} /></button>
     {#each [['+x', '+X'], ['-x', '−X'], ['+y', '+Y'], ['-y', '−Y'], ['+z', '+Z'], ['-z', '−Z']] as [view, label], i (view)}
-      <button class="icon-btn view" onclick={() => app.viewer?.setView(view as never)} title="Look along {label} ({i + 1})">{label}</button>
+      <button class="icon-btn view" onclick={() => app.viewer?.setView(view as never)} use:tooltip={{ label: `Look along ${label}`, keys: String(i + 1) }}>{label}</button>
     {/each}
-    <button class="icon-btn" onclick={() => app.viewer?.setView('iso')} title="Isometric view (0)"><Box size={16} /></button>
-    <button class="icon-btn" class:active={!app.perspective} onclick={() => (app.perspective = !app.perspective)} title="Orthographic projection">
+    <button class="icon-btn" onclick={() => app.viewer?.setView('iso')} use:tooltip={{ label: 'Isometric view', keys: '0' }}><Box size={16} /></button>
+    <button class="icon-btn" class:active={!app.perspective} onclick={() => (app.perspective = !app.perspective)} use:tooltip={{ label: 'Orthographic projection' }}>
       <Orbit size={16} />
     </button>
-    <button class="icon-btn" onclick={screenshot} title="Save a screenshot (PNG)"><Camera size={16} /></button>
+    <button class="icon-btn" onclick={screenshot} use:tooltip={{ label: 'Save a screenshot (PNG)' }}><Camera size={16} /></button>
   </div>
 
   <div class="spacer"></div>
 
   <div class="group">
-    <button class="icon-btn" onclick={cycleTheme} title="Theme: {app.theme}">
+    <button class="icon-btn" onclick={cycleTheme} use:tooltip={{ label: `Theme: ${app.theme}` }}>
       {#if app.theme === 'light'}<Sun size={16} />{:else if app.theme === 'dark'}<Moon size={16} />{:else}<Monitor size={16} />{/if}
     </button>
-    <button class="icon-btn" class:active={app.selectionPanelOpen} onclick={() => app.setSelectionPanelOpen(!app.selectionPanelOpen)} title="Selection panel">
+    <button class="icon-btn" class:active={app.selectionPanelOpen} onclick={() => app.setSelectionPanelOpen(!app.selectionPanelOpen)} use:tooltip={{ label: 'Selection panel' }}>
       <PanelRight size={16} />
     </button>
-    <button class="icon-btn" class:active={app.consoleOpen} onclick={() => app.setConsoleOpen(!app.consoleOpen)} title="Console (`)">
+    <button class="icon-btn" class:active={app.consoleOpen} onclick={() => app.setConsoleOpen(!app.consoleOpen)} use:tooltip={{ label: 'Console', keys: '`' }}>
       <SquareTerminal size={16} />
     </button>
-    <button class="icon-btn" disabled={!app.running} onclick={() => app.openDialog('report')} title="Report a problem that did not crash t8code">
+    <button class="icon-btn" disabled={!app.running} onclick={() => app.openDialog('report')} use:tooltip={{ label: 'Report a problem that did not crash t8code', disabledReason: notRunning }}>
       <Bug size={16} />
     </button>
-    <button class="icon-btn" onclick={() => app.openDialog('about')} title="About and shortcuts"><Info size={16} /></button>
+    <button class="icon-btn" onclick={() => app.openDialog('about')} use:tooltip={{ label: 'About and shortcuts' }}><Info size={16} /></button>
   </div>
 </header>
 
@@ -264,6 +271,6 @@
   }
   label.icon-btn.disabled {
     opacity: 0.4;
-    pointer-events: none;
+    cursor: default;
   }
 </style>

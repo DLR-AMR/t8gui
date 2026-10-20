@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Crosshair, X } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
+  import { tooltip } from './tooltip';
   import { SHAPE_LABELS, fieldValues } from '../viewer/coloring';
 
   const objectId = $derived(app.selection.objectId);
@@ -88,7 +89,7 @@
   <div class="header">
     <h3 class="section-title">Selection</h3>
     {#if cells.length > 0}
-      <button class="icon-btn" title="Clear selection (Esc)" aria-label="Clear selection" onclick={() => app.clearSelection()}><X size={15} /></button>
+      <button class="icon-btn" use:tooltip={{ label: 'Clear selection', keys: 'Esc' }} onclick={() => app.clearSelection()}><X size={15} /></button>
     {/if}
   </div>
 
@@ -107,9 +108,9 @@
     </div>
     <div class="actions">
       {#if isForest}
-        <button class="btn primary" onclick={() => adapt('refine')} title="New forest with the selected elements refined once">Refine</button>
-        <button class="btn" onclick={() => adapt('coarsen')} title="Coarsen families whose members are all selected">Coarsen</button>
-        <button class="btn danger" onclick={() => adapt('remove')} title="New forest without the selected elements">Delete</button>
+        <button class="btn primary" onclick={() => adapt('refine')} use:tooltip={{ label: 'New forest with the selected elements refined once' }}>Refine</button>
+        <button class="btn" onclick={() => adapt('coarsen')} use:tooltip={{ label: 'Coarsen families whose members are all selected' }}>Coarsen</button>
+        <button class="btn danger" onclick={() => adapt('remove')} use:tooltip={{ label: 'New forest without the selected elements' }}>Delete</button>
       {/if}
       <button class="btn" onclick={() => hideSelection(false)}>Hide</button>
       <button class="btn" onclick={() => hideSelection(true)}>Isolate</button>
@@ -119,7 +120,7 @@
       <div class="details">
         <div class="details-head">
           <strong>{object?.kind === 'cmesh' ? 'Tree' : 'Element'} {details.id}</strong>
-          <button class="icon-btn" title="Focus" aria-label="Focus" onclick={() => objectId !== null && app.viewer?.focusCell(objectId, details.id)}><Crosshair size={15} /></button>
+          <button class="icon-btn" use:tooltip={{ label: 'Focus' }} onclick={() => objectId !== null && app.viewer?.focusCell(objectId, details.id)}><Crosshair size={15} /></button>
         </div>
         <dl>
           <dt>Shape</dt>
