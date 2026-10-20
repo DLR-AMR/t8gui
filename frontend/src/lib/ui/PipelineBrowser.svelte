@@ -55,10 +55,10 @@
       parents = children;
     }
     const ok = await app.confirm({
-      title: `Delete ${object.name}?`,
-      message: derived
-        ? `The ${derived === 1 ? 'object' : `${derived} objects`} derived from it will be deleted too.`
-        : 'It is removed from the pipeline and from t8code.',
+      title: `Delete ${object.name} from the pipeline?`,
+      message:
+        (derived ? `The ${derived === 1 ? 'object' : `${derived} objects`} derived from it go too. ` : '') +
+        'Files on disk are not touched.',
       action: 'Delete',
       danger: true,
     });
@@ -134,7 +134,7 @@
           <span class="count num" title="{object.info.num_elements.toLocaleString()} {object.kind === 'cmesh' ? 'trees' : 'elements'}">{count(object)}</span>
           <span class="actions">
             <button class="icon-btn" use:tooltip={{ label: 'Rename', keys: 'F2' }} onclick={(e) => { e.stopPropagation(); startRename(object); }}><Pencil size={13} /></button>
-            <button class="icon-btn" use:tooltip={{ label: 'Delete' }} onclick={(e) => { e.stopPropagation(); remove(object); }}><Trash2 size={13} /></button>
+            <button class="icon-btn" use:tooltip={{ label: 'Delete from the pipeline', keys: 'Del' }} onclick={(e) => { e.stopPropagation(); remove(object); }}><Trash2 size={13} /></button>
           </span>
         {/if}
       </li>
