@@ -27,6 +27,7 @@
 
 #include <httplib.h>
 
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -36,11 +37,28 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace
 {
+
+/** Print \a lines framed by '!', so that the warning stands out in the start output. */
+void
+print_warning_box (const std::vector<std::string> &lines)
+{
+  size_t width = 0;
+  for (const std::string &line : lines) {
+    width = std::max (width, line.size ());
+  }
+  const std::string border (width + 8, '!');
+  std::printf ("\n  %s\n", border.c_str ());
+  for (const std::string &line : lines) {
+    std::printf ("  !!  %-*s  !!\n", static_cast<int> (width), line.c_str ());
+  }
+  std::printf ("  %s\n", border.c_str ());
+}
 
 void
 usage ()
@@ -381,9 +399,17 @@ main (int argc, char **argv)
   if (config.static_dir.empty ()) {
     std::printf ("  web UI:   not built (see INSTALL.md)\n");
   }
-  if (config.host != "127.0.0.1" && config.host != "localhost" && config.token.empty ()) {
-    std::printf ("\n  WARNING: listening on %s without a token. Anyone who can reach this port can run commands.\n",
-                 config.host.c_str ());
+  if (config.token.empty ()) {
+    /* 127.0.0.1 is not private to the user: every account and program on the machine can connect to it. */
+    const bool loopback = config.host == "127.0.0.1" || config.host == "localhost" || config.host == "::1";
+    const std::string address = config.host + ":" + std::to_string (port);
+    print_warning_box ({ "WARNING: t8gui runs without a token (--no-token).", "",
+                         loopback ? "Every user and every program on this machine can connect to"
+                                  : "Everyone who can reach this machine over the network can connect to",
+                         address + " without a password. They can open every file that you can",
+                         "read, write VTK files into your directories and run t8code as you.", "",
+                         loopback ? "Use --no-token only on a machine that nobody else uses."
+                                  : "Never use --no-token with --host on a shared network." });
   }
   std::printf ("\n  Press Ctrl+C to stop.\n\n");
   std::fflush (stdout);
