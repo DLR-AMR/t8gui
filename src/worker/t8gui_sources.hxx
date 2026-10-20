@@ -17,7 +17,8 @@
 */
 
 /** \file t8gui_sources.hxx
- * Everything that creates a cmesh: t8code's example meshes, Gmsh files, p4est connectivities and VTK files.
+ * Everything that creates a cmesh: t8code's example meshes, Gmsh files, OpenFOAM cases, p4est connectivities and
+ * VTK files.
  *
  * Each source has a validation function that runs on rank 0 before the command is broadcast (it fills in
  * defaults and rejects anything that would make t8code abort or misbehave) and a construction function that
@@ -55,6 +56,11 @@ t8gui_example_build (const t8gui_worker &worker, const std::string &example, con
  * \return the cmesh or nullptr. Collective. */
 t8_cmesh_t
 t8gui_msh_read (const std::string &path, int dim, bool use_cad, sc_MPI_Comm comm);
+
+/** Read the mesh of an OpenFOAM case (constant/polyMesh next to the .foam file \a path). Every rank reads the files.
+ * \return the replicated cmesh or nullptr. Collective. */
+t8_cmesh_t
+t8gui_openfoam_read (const std::string &path, sc_MPI_Comm comm);
 
 /** Validate a p4est/p8est connectivity name. Non-collective. */
 bool

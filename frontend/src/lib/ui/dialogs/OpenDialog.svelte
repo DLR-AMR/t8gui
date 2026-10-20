@@ -38,7 +38,7 @@
     if (!sniff.msh?.parametric) return 'The nodes have no parametric coordinates: save the mesh from gmsh with Mesh.SaveParametric = 1.';
     return '';
   });
-  const meshExtensions = ['.msh', '.step', '.stp', '.brep', '.iges', '.igs', '.stl', '.vtu', '.vtp', '.pvtu', '.pvtp'];
+  const meshExtensions = ['.msh', '.step', '.stp', '.brep', '.iges', '.igs', '.stl', '.vtu', '.vtp', '.pvtu', '.pvtp', '.foam'];
   const visibleEntries = $derived(
     (listing?.entries ?? []).filter((e) => showAll || e.type === 'dir' || meshExtensions.some((x) => e.name.toLowerCase().endsWith(x))),
   );
@@ -132,6 +132,7 @@
     if (sniff.format === 'msh') return sniff.readable || (sniff.needs_conversion && sniff.gmsh);
     if (sniff.format === 'geometry') return sniff.gmsh;
     if (sniff.format === 'vtk') return !!app.sources?.capabilities.vtk;
+    if (sniff.format === 'openfoam') return true;
     return false;
   });
 
@@ -149,6 +150,7 @@
         ...(cadFile ? { use_cad: occ && useCad } : {}),
       });
     else if (sniff.format === 'vtk') result = await app.run('cmesh.vtk', { path: selected });
+    else if (sniff.format === 'openfoam') result = await app.run('cmesh.openfoam', { path: selected });
     opening = false;
     if (result) app.dialog = null;
   }
@@ -296,6 +298,30 @@
           {/if}
         {:else if sniff.format === 'vtk'}
           <p>VTK file. {app.sources?.capabilities.vtk ? 'Read with t8code’s VTK reader.' : 'This t8code was built without VTK.'}</p>
+        {:else if sniff.format === 'openfoam' && sniff.openfoam}
+          <dl>
+            <dt>Format</dt>
+            <dd>OpenFOAM case</dd>
+            <dt>Case</dt>
+            <dd class="mono case" title={sniff.openfoam.case}>{sniff.openfoam.case.split('/').pop()}</dd>
+            {#if sniff.openfoam.num_cells !== undefined}
+              <dt>Cells</dt>
+              <dd class="num">{sniff.openfoam.num_cells.toLocaleString()}</dd>
+            {/if}
+            {#if sniff.openfoam.missing.length > 0}
+              <dt>Missing</dt>
+              <dd class="warn">{sniff.openfoam.missing.join(', ')}</dd>
+            {/if}
+            {#if sniff.openfoam.compressed.length > 0}
+              <dt>Gzipped</dt>
+              <dd class="warn">{sniff.openfoam.compressed.map((name) => `${name}.gz`).join(', ')}</dd>
+            {/if}
+            {#if sniff.openfoam.binary.length > 0}
+              <dt>Binary</dt>
+              <dd class="warn">{sniff.openfoam.binary.join(', ')}</dd>
+            {/if}
+          </dl>
+          <p class="muted note">Opening hands the case to t8code’s OpenFOAM reader, which reads constant/polyMesh next to this file.</p>
         {:else}
           <p class="muted">Unsupported file type.</p>
         {/if}
@@ -476,6 +502,9 @@
   }
   dd {
     margin: 0;
+  }
+  .case {
+    overflow-wrap: anywhere;
   }
   .pill {
     display: inline-block;

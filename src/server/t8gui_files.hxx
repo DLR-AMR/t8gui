@@ -55,7 +55,8 @@ class t8gui_files {
   store_upload (const std::string &filename, const std::string &content, std::string &path, std::string &error);
 
   /** Inspect a mesh file without reading it into t8code. For Gmsh files: format version, ASCII/binary,
-   * number of elements per dimension, element types, whether t8code can read it directly. */
+   * number of elements per dimension, element types, whether t8code can read it directly. For the .foam file of an
+   * OpenFOAM case: which polyMesh files are missing, compressed or binary, and the number of cells. */
   nlohmann::json
   sniff (const std::string &path) const;
 

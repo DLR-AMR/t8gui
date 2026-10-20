@@ -168,6 +168,80 @@ sniff_msh (std::istream &in, const std::string &version, nlohmann::json &msh)
   msh["parametric"] = parametric;
 }
 
+/** The entries of the "FoamFile { key value; ... }" header of an OpenFOAM file, without ';' and quotes. */
+std::map<std::string, std::string>
+foam_header (const fs::path &file)
+{
+  std::map<std::string, std::string> entries;
+  std::ifstream in (file);
+  std::string line;
+  bool inside = false;
+  /* The header follows a comment banner within the first few lines; a missing one leaves the map empty. */
+  for (int n = 0; n < 50 && std::getline (in, line); ++n) {
+    std::istringstream fields (line);
+    std::string key;
+    if (!(fields >> key)) {
+      continue;
+    }
+    if (!inside) {
+      inside = key == "FoamFile";
+      continue;
+    }
+    if (key == "}") {
+      break;
+    }
+    std::string value;
+    std::getline (fields >> std::ws, value);
+    value = value.substr (0, value.find_last_not_of ("; \t\r") + 1);
+    if (value.size () >= 2 && value.front () == '"' && value.back () == '"') {
+      value = value.substr (1, value.size () - 2);
+    }
+    entries[key] = value;
+  }
+  return entries;
+}
+
+/** Facts about the polyMesh files of the OpenFOAM case that \a foam_file marks. t8code reads them from
+ * constant/polyMesh next to the .foam file. */
+void
+sniff_openfoam (const fs::path &foam_file, nlohmann::json &foam)
+{
+  const fs::path mesh_directory = foam_file.parent_path () / "constant" / "polyMesh";
+  nlohmann::json missing = nlohmann::json::array ();
+  nlohmann::json compressed = nlohmann::json::array ();
+  nlohmann::json binary = nlohmann::json::array ();
+  std::error_code ec;
+  for (const char *name : { "points", "faces", "owner", "neighbour", "boundary" }) {
+    const fs::path file = mesh_directory / name;
+    if (fs::is_regular_file (file, ec)) {
+      if (foam_header (file)["format"] == "binary") {
+        binary.push_back (name);
+      }
+    }
+    else if (fs::is_regular_file (fs::path (file) += ".gz", ec)) {
+      compressed.push_back (name);
+    }
+    else {
+      missing.push_back (name);
+    }
+  }
+  foam["case"] = foam_file.parent_path ().string ();
+  foam["complete"] = missing.empty ();
+  foam["missing"] = missing;
+  foam["compressed"] = compressed;
+  foam["binary"] = binary;
+  /* OpenFOAM notes the mesh size in the header of the owner file: "nPoints:27 nCells:8 nFaces:36 ...". */
+  const std::string note = foam_header (mesh_directory / "owner")["note"];
+  const size_t cells = note.find ("nCells:");
+  if (cells != std::string::npos) {
+    std::istringstream count (note.substr (cells + 7));
+    long long num_cells = 0;
+    if (count >> num_cells) {
+      foam["num_cells"] = num_cells;
+    }
+  }
+}
+
 }  // namespace
 
 t8gui_files::t8gui_files (std::string session_dir_in, std::string gmsh, t8gui_events &events_in)
@@ -399,6 +473,14 @@ t8gui_files::sniff (const std::string &path) const
   }
   else if (ext == ".vtu" || ext == ".vtp" || ext == ".pvtu" || ext == ".pvtp") {
     result["format"] = "vtk";
+    result["readable"] = true;
+  }
+  else if (ext == ".foam") {
+    result["format"] = "openfoam";
+    nlohmann::json foam;
+    sniff_openfoam (path, foam);
+    result["openfoam"] = foam;
+    /* Every case goes to t8code's reader: what it cannot read, it reports itself. */
     result["readable"] = true;
   }
   else {

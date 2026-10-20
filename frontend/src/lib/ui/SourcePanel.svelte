@@ -11,6 +11,7 @@
   const commandLabels: Record<string, string> = {
     'cmesh.example': 'Example mesh',
     'cmesh.msh': 'Gmsh file',
+    'cmesh.openfoam': 'OpenFOAM case',
     'cmesh.p4est': 'p4est connectivity',
     'cmesh.vtk': 'VTK file',
     'forest.uniform': 'Uniform refinement',

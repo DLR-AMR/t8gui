@@ -132,7 +132,7 @@ export interface Listing {
 export interface Sniff {
   path: string;
   size: number;
-  format: 'msh' | 'geometry' | 'vtk' | 'unknown';
+  format: 'msh' | 'geometry' | 'vtk' | 'openfoam' | 'unknown';
   readable: boolean;
   gmsh: boolean;
   needs_conversion?: boolean;
@@ -151,6 +151,21 @@ export interface Sniff {
     higher_order?: boolean;
     /** Nodes carry parametric coordinates (Mesh.SaveParametric = 1), which t8code's CAD geometry needs. */
     parametric?: boolean;
+  };
+  /** Facts about the OpenFOAM case of a .foam file; t8code reads its mesh from constant/polyMesh. */
+  openfoam?: {
+    /** The case directory, which holds the .foam file. */
+    case: string;
+    /** No polyMesh file is missing (compressed ones count as present). */
+    complete: boolean;
+    /** polyMesh files that do not exist. */
+    missing: string[];
+    /** polyMesh files that exist only gzip-compressed (.gz). */
+    compressed: string[];
+    /** polyMesh files in OpenFOAM's binary format. */
+    binary: string[];
+    /** From the note in the header of the owner file, if it has one. */
+    num_cells?: number;
   };
 }
 

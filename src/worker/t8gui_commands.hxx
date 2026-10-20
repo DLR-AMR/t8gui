@@ -27,10 +27,10 @@
  * broadcast and executed by all ranks with \ref t8gui_command_execute. Executing never throws: after
  * validation all accessed JSON members exist and have the expected types.
  *
- * Commands: hello, object.list, cmesh.example, cmesh.msh, cmesh.p4est, cmesh.vtk, forest.uniform, forest.adapt,
- * forest.partition, forest.balance, forest.remove_hanging_nodes, forest.discard_subelements, object.info,
- * object.mesh, object.element, object.delete, object.rename, object.export_vtk, worker.log_level, worker.memory,
- * shutdown.
+ * Commands: hello, object.list, cmesh.example, cmesh.msh, cmesh.openfoam, cmesh.p4est, cmesh.vtk, forest.uniform,
+ * forest.adapt, forest.partition, forest.balance, forest.remove_hanging_nodes, forest.discard_subelements,
+ * object.info, object.mesh, object.element, object.delete, object.rename, object.export_vtk, worker.log_level,
+ * worker.memory, shutdown.
  */
 
 #pragma once

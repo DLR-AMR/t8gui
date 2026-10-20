@@ -1,0 +1,54 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  t8gui test mesh: 2 x 2 x 2 hexahedra in the unit cube.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       polyBoundaryMesh;
+    location    "constant/polyMesh";
+    object      boundary;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+
+6
+(
+    xmin
+    {
+        type            patch;
+        nFaces          4;
+        startFace       12;
+    }
+    xmax
+    {
+        type            patch;
+        nFaces          4;
+        startFace       16;
+    }
+    ymin
+    {
+        type            patch;
+        nFaces          4;
+        startFace       20;
+    }
+    ymax
+    {
+        type            patch;
+        nFaces          4;
+        startFace       24;
+    }
+    zmin
+    {
+        type            patch;
+        nFaces          4;
+        startFace       28;
+    }
+    zmax
+    {
+        type            patch;
+        nFaces          4;
+        startFace       32;
+    }
+)
+
+// ************************************************************************* //

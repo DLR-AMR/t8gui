@@ -30,5 +30,7 @@
   "29": { "num_elements": 852, "subelements": true },
   "31": { "num_elements": 8 },
   "32": { "error": "quadrilaterals and triangles" },
-  "33": { "error": "quadrilaterals and triangles" }
+  "33": { "error": "quadrilaterals and triangles" },
+  "34": { "error": "t8code could not read the OpenFOAM case" },
+  "35": { "error": "does not exist" }
 }

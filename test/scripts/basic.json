@@ -31,5 +31,7 @@
   { "id": 30, "cmd": "cmesh.example", "args": { "example": "hypercube", "params": { "eclass": "hex" } } },
   { "id": 31, "cmd": "forest.uniform", "args": { "cmesh": 17, "level": 1, "scheme": "subelement" } },
   { "id": 32, "cmd": "forest.remove_hanging_nodes", "args": { "forest": 18 } },
-  { "id": 33, "cmd": "forest.adapt", "args": { "forest": 18, "criterion": { "type": "all", "action": "refine" }, "resolve_hanging_nodes": true } }
+  { "id": 33, "cmd": "forest.adapt", "args": { "forest": 18, "criterion": { "type": "all", "action": "refine" }, "resolve_hanging_nodes": true } },
+  { "id": 34, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_incomplete/case.foam" } },
+  { "id": 35, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/does_not_exist.foam" } }
 ]

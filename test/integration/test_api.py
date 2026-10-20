@@ -312,6 +312,23 @@ def main():
             check(reply["ok"] and reply["result"]["info"]["num_trees"] == 24, "Gmsh file with CAD geometry is read")
         else:
             check(not reply["ok"] and "OpenCASCADE" in reply["error"], "CAD geometry is refused without OpenCASCADE")
+
+        # OpenFOAM cases are opened through their .foam file; the sniff reports the polyMesh files next to it.
+        foam = os.path.join(data_dir, "openfoam_cube", "case.foam")
+        _, reply = client.json("GET", "/api/fs/sniff?path=" + urllib.parse.quote(foam))
+        sniff = reply["result"]
+        check(sniff["format"] == "openfoam" and sniff["openfoam"]["complete"] and sniff["openfoam"]["num_cells"] == 8
+              and not sniff["openfoam"]["binary"], "the sniff recognizes a complete OpenFOAM case")
+        incomplete = os.path.join(data_dir, "openfoam_incomplete", "case.foam")
+        _, reply = client.json("GET", "/api/fs/sniff?path=" + urllib.parse.quote(incomplete))
+        sniff = reply["result"]
+        check(not sniff["openfoam"]["complete"]
+              and sniff["openfoam"]["missing"] == ["points", "faces", "owner", "neighbour", "boundary"],
+              "the sniff reports the missing polyMesh files")
+        _, reply = client.json("POST", "/api/command", {"cmd": "cmesh.openfoam", "args": {"path": incomplete}})
+        check(not reply["ok"] and "could not read" in reply["error"]
+              and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
+              "t8code's reader reports an incomplete OpenFOAM case without crashing the worker")
     finally:
         server.send_signal(signal.SIGTERM)
         try:

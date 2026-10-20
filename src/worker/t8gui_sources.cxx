@@ -20,6 +20,7 @@
 
 #include <t8_cmesh/t8_cmesh_examples.h>
 #include <t8_cmesh/t8_cmesh_io/t8_cmesh_readmshfile.h>
+#include <t8_openfoam/t8_openfoam_reader.hxx>
 #include <p4est_connectivity.h>
 #include <p8est_connectivity.h>
 
@@ -682,6 +683,14 @@ t8gui_msh_read (const std::string &path, int dim, bool use_cad, sc_MPI_Comm comm
   /* partition = 1 with master 0: only rank 0 parses the file and a failure is known on all ranks. */
   t8_cmesh_from_msh_file (&cmesh, prefix.c_str (), 1, comm, dim, 0, use_cad ? 1 : 0);
   return cmesh;
+}
+
+t8_cmesh_t
+t8gui_openfoam_read (const std::string &path, sc_MPI_Comm comm)
+{
+  /* Every rank reads the whole case and builds the same replicated cmesh. */
+  t8_openfoam_reader reader (path, comm);
+  return reader.read ();
 }
 
 bool

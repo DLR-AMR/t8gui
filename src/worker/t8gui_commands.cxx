@@ -261,6 +261,15 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     args["use_cad"] = use_cad;
     return true;
   }
+  if (cmd == "cmesh.openfoam") {
+    const std::string path = args.value ("path", "");
+    /* t8code's OpenFOAM reader aborts (SC_CHECK_ABORTF in its constructor) if the .foam file does not exist. Missing
+     * or unreadable mesh files are left to the reader, which reports them itself. */
+    if (access (path.c_str (), F_OK) != 0) {
+      return fail ("the .foam file " + path + " does not exist");
+    }
+    return true;
+  }
   if (cmd == "cmesh.p4est") {
     const std::string name = args.value ("connectivity", "");
     const int dim = args.value ("dim", 2);
@@ -402,7 +411,8 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
       result.push_back (t8gui_object_meta (object));
     }
   }
-  else if (cmd == "cmesh.example" || cmd == "cmesh.msh" || cmd == "cmesh.p4est" || cmd == "cmesh.vtk") {
+  else if (cmd == "cmesh.example" || cmd == "cmesh.msh" || cmd == "cmesh.openfoam" || cmd == "cmesh.p4est"
+           || cmd == "cmesh.vtk") {
     t8_cmesh_t cmesh = nullptr;
     std::string name;
     if (cmd == "cmesh.example") {
@@ -420,6 +430,12 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
       name = basename_of (path);
       error = "t8code could not read " + name
               + " (only ASCII MSH 4.x with first-order elements of the chosen dimension is supported)";
+    }
+    else if (cmd == "cmesh.openfoam") {
+      const std::string path = args.at ("path").get<std::string> ();
+      cmesh = t8gui_openfoam_read (path, worker.comm);
+      name = basename_of (path);
+      error = "t8code could not read the OpenFOAM case " + name + " (see the log for t8code's error)";
     }
     else if (cmd == "cmesh.p4est") {
       const int dim = args.at ("dim").get<int> ();

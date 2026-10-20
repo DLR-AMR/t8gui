@@ -165,7 +165,7 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
   if (!args.is_object ()) {
     args = json::object ();
   }
-  if (cmd == "cmesh.msh" || cmd == "cmesh.vtk" || cmd == "cmesh.geometry") {
+  if (cmd == "cmesh.msh" || cmd == "cmesh.vtk" || cmd == "cmesh.openfoam" || cmd == "cmesh.geometry") {
     std::string path;
     if (!args.contains ("path") || !args["path"].is_string ()
         || !app.files->resolve (args["path"].get<std::string> (), path, error)) {
@@ -178,7 +178,7 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
     if (!args.contains ("name")) {
       args["name"] = original_name;
     }
-    if (cmd == "cmesh.vtk") {
+    if (cmd == "cmesh.vtk" || cmd == "cmesh.openfoam") {
       args["path"] = path;
       return true;
     }
