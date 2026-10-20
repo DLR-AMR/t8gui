@@ -81,8 +81,8 @@ export const api = {
     return request<{ path: string; sniff: Sniff }>('POST', '/api/fs/upload', form);
   },
   downloadUrl: (path: string) => `/api/fs/download?path=${encodeURIComponent(path)}`,
-  /** report.md of the report in a directory of the report directory (a crash report, or one from report()). */
-  reportUrl: (directory: string) => `/api/reports/${encodeURIComponent(directory.split('/').pop() ?? '')}`,
+  /** Download of a report's archive (a crash report's, or one from report()). */
+  reportUrl: (archive: string) => `/api/reports/${encodeURIComponent((archive.split('/').pop() ?? '').replace(/\.tar\.gz$/, ''))}`,
   /** Where reports go: a new issue of t8gui on GitHub, from the bug report template. */
   issueUrl: 'https://github.com/DLR-AMR/t8gui/issues/new?template=bug_report.yml',
   /** Write a report about a problem that did not crash the worker. */
@@ -90,7 +90,7 @@ export const api = {
     const form = new FormData();
     form.append('description', description);
     if (screenshot) form.append('screenshot', screenshot, 'screenshot.png');
-    return request<{ path: string }>('POST', '/api/report', form);
+    return request<{ path: string; archive: string }>('POST', '/api/report', form);
   },
 
   state: () => request<{ format: string; version: number; journal: unknown[] }>('GET', '/api/state'),

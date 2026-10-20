@@ -1,14 +1,15 @@
 name: Bug report
 description: t8gui crashed, hung or showed something wrong
 labels: ["bug"]
+assignees: ["sandro-elsweijer"]
 body:
   - type: markdown
     attributes:
       value: >-
-        When the t8code worker crashes, t8gui writes a crash report. The crash popup shows its directory, by default
-        `~/.local/state/t8gui/crash-reports/t8gui-crash-<date>-<time>`, and has a **download report.md** link. The
-        server also prints the path in its terminal. For something wrong that did not crash, the bug button in the
-        toolbar writes such a report on request, with your description and a screenshot.
+        When the t8code worker crashes, t8gui writes a crash report and packs it into one file, by default
+        `~/.local/state/t8gui/crash-reports/t8gui-crash-<date>-<time>.tar.gz`. The crash popup shows its path and has
+        a **download it** link. The server also prints the path in its terminal. For something wrong that did not
+        crash, the bug button in the toolbar writes such a report on request, with your description and a screenshot.
   - type: textarea
     id: description
     attributes:
@@ -21,10 +22,10 @@ body:
     attributes:
       label: Crash report and logs
       description: |
-        Drag `report.md` into this field. If the crash involved uploaded files, zip the whole report directory and attach that instead: it also holds `replay.json` and copies of those files.
+        Drag the report's `.tar.gz` file into this field. It holds `report.md`, `replay.json`, the screenshot and copies of uploaded input files.
 
-        For wrong results or error messages without a crash, write a report with the bug button in the toolbar and attach its `report.md` and `screenshot.png`.
-      placeholder: Drop report.md or the zipped report directory here.
+        For wrong results or error messages without a crash, write a report with the bug button in the toolbar and attach its `.tar.gz` file.
+      placeholder: Drop the report's .tar.gz file here.
     validations:
       required: true
   - type: textarea

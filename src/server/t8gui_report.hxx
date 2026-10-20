@@ -24,6 +24,7 @@
  *  - replay.json: the pipeline steps and the command that crashed, for t8gui-worker --script;
  *  - screenshot.png: the view in the browser, if the user sent one with a report;
  *  - files/: copies of uploaded input files, which are deleted when the server stops.
+ * The directory is also packed into <directory>.tar.gz next to it, the one file to attach to an issue.
  */
 
 #pragma once
@@ -38,9 +39,9 @@ struct t8gui_app;
 
 /** Write a crash report into a new directory below the report directory of \a app.
  * \param [in] crash  The circumstances, as passed to t8gui_session_config::on_crash.
- * \return the path of the new directory, empty if the report could not be written (the reason is logged), and what
- *         the worker printed before the crash. */
-t8gui_crash_info
+ * \return the paths of the new directory and its archive, empty if they could not be written (the reason is logged),
+ *         and what the worker printed before the crash. */
+t8gui_report_info
 t8gui_write_crash_report (t8gui_app &app, const nlohmann::json &crash);
 
 /** Write a report about a problem the user sees although the worker did not crash, into a new directory below the
@@ -48,7 +49,8 @@ t8gui_write_crash_report (t8gui_app &app, const nlohmann::json &crash);
  * \param [in] context      t8gui_session::report_context
  * \param [in] description  What the user sees, may be empty.
  * \param [in] screenshot   A PNG image of the view, may be empty.
- * \return the path of the new directory, empty if the report could not be written (the reason is logged). */
-std::string
+ * \return the paths of the new directory and its archive, empty if they could not be written (the reason is logged).
+ */
+t8gui_report_info
 t8gui_write_user_report (t8gui_app &app, const nlohmann::json &context, const std::string &description,
                          const std::string &screenshot);

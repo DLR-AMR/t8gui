@@ -1,6 +1,6 @@
 <script lang="ts">
   import Modal from '../Modal.svelte';
-  import { api } from '../../api/client';
+  import ReportFile from '../ReportFile.svelte';
   import { app } from '../../state/app.svelte';
 
   const session = $derived(app.session);
@@ -37,12 +37,7 @@
 
   <h4>Crash report</h4>
   {#if session?.crash_report}
-    <input class="mono path" type="text" readonly value={session.crash_report} aria-label="Crash report directory" />
-    <p>
-      You are welcome to <a href={api.issueUrl} target="_blank" rel="noreferrer">open an issue</a> about it on GitHub:
-      <a href={api.reportUrl(session.crash_report)} download>download report.md</a> and attach it there, or the zipped directory if it has a
-      files folder.
-    </p>
+    <ReportFile directory={session.crash_report} archive={session.crash_archive} />
   {:else}
     <p class="muted">No crash report was written (the console shows why).</p>
   {/if}
@@ -74,14 +69,5 @@
     font: 12px/18px var(--mono);
     white-space: pre;
     overflow: auto;
-  }
-  .path {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0 0 6px;
-  }
-  a {
-    color: var(--accent-strong);
   }
 </style>

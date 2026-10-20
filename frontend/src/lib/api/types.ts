@@ -29,6 +29,8 @@ export interface SessionStatus {
   started_at: number;
   /** Directory of the crash report about the last worker (report.md, replay.json and input files). */
   crash_report?: string;
+  /** That directory packed into one .tar.gz file, to attach to an issue; missing if packing failed. */
+  crash_archive?: string;
   /** What all ranks of the last worker printed before it crashed, unchanged: since the command that crashed started,
    * or since the worker started if it was idle. */
   crash_output?: string;

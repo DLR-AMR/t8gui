@@ -348,14 +348,16 @@ write_log (std::ostringstream &out, const json &lines)
  * \param [in] crash        As passed to t8gui_session_config::on_crash, or t8gui_session::report_context.
  * \param [in] description  What the user sees (user reports).
  * \param [in] screenshot   A PNG image of the view, may be empty (user reports).
- * \return the path of the new directory, empty if the report could not be written (the reason is logged). */
-std::string
+ * \return the paths of the new directory and its archive, empty if they could not be written (the reason is logged).
+ */
+t8gui_report_info
 write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed, const std::string &description,
               const std::string &screenshot)
 {
   const double now = now_seconds ();
   const json command = crash.contains ("command") ? crash["command"] : json ();
   const std::string kind = crashed ? "crash report" : "report";
+  t8gui_report_info info;
   std::error_code ec;
   const fs::path base (app.config.report_dir);
   fs::create_directories (base, ec);
@@ -373,7 +375,7 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
   if (directory.empty ()) {
     app.events.log (
       "server", "Could not write a " + kind + " into " + base.string () + (ec ? ": " + ec.message () : std::string ()));
-    return std::string ();
+    return info;
   }
 
   /* The steps to reproduce it: the pipeline, then the command that was running. */
@@ -491,29 +493,43 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
   if (!write_file (directory / "replay.json", script) || !write_file (directory / "report.md", out.str ())
       || (!screenshot.empty () && !write_file (directory / "screenshot.png", screenshot))) {
     app.events.log ("server", "Could not write the " + kind + " into " + directory.string ());
-    return std::string ();
+    return info;
   }
-  app.events.log ("server", (crashed ? "Crash report: " : "Report: ") + directory.string ());
-  std::printf ("t8gui: %s written to %s\n", kind.c_str (), directory.c_str ());
+  info.report = directory.string ();
+
+  /* Everything in one file, to attach to an issue. */
+  const std::string name = directory.filename ().string ();
+  const fs::path archive = base / (name + ".tar.gz");
+  const std::string tar = t8gui_find_executable ("tar");
+  std::string output;
+  if (tar.empty () || t8gui_run ({ tar, "-czf", archive.string (), "-C", base.string (), name }, output, 120) != 0) {
+    app.events.log ("server", "Could not pack the " + kind + " into " + archive.string () + ": "
+                                + (tar.empty () ? std::string ("tar was not found") : output));
+  }
+  else {
+    info.archive = archive.string ();
+  }
+  const std::string written = info.archive.empty () ? info.report : info.archive;
+  app.events.log ("server", (crashed ? "Crash report: " : "Report: ") + written);
+  std::printf ("t8gui: %s written to %s\n", kind.c_str (), written.c_str ());
   std::fflush (stdout);
-  return directory.string ();
+  return info;
 }
 
 }  // namespace
 
-t8gui_crash_info
+t8gui_report_info
 t8gui_write_crash_report (t8gui_app &app, const json &crash)
 {
   const json lines = app.events.recent_logs (std::numeric_limits<size_t>::max ());
   const bool during_command = crash.contains ("command") && crash["command"].is_object ();
-  t8gui_crash_info info;
+  t8gui_report_info info = write_report (app, lines, crash, true, std::string (), std::string ());
   info.output
     = worker_output (lines, during_command ? crash.value ("command_started", 0.0) : crash.value ("started_at", 0.0));
-  info.report = write_report (app, lines, crash, true, std::string (), std::string ());
   return info;
 }
 
-std::string
+t8gui_report_info
 t8gui_write_user_report (t8gui_app &app, const json &context, const std::string &description,
                          const std::string &screenshot)
 {

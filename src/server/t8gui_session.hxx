@@ -36,12 +36,13 @@
 #include <thread>
 #include <vector>
 
-/** What is known about a crash of the worker (see t8gui_session_config::on_crash). */
-struct t8gui_crash_info
+/** Where a report was written and, for a crash, what the worker printed (see t8gui_session_config::on_crash). */
+struct t8gui_report_info
 {
-  std::string report; /**< Directory of the crash report, empty if none was written. */
-  std::string output; /**< What all ranks printed, unchanged: since the crashed command started, or since the worker
-                           started if it was idle. */
+  std::string report;  /**< Directory of the report, empty if none was written. */
+  std::string archive; /**< The directory packed into one .tar.gz file next to it, empty if packing failed. */
+  std::string output;  /**< Crashes: what all ranks printed, unchanged: since the crashed command started, or since
+                            the worker started if it was idle. */
 };
 
 struct t8gui_session_config
@@ -57,7 +58,7 @@ struct t8gui_session_config
    * new state is published. Gets the circumstances: t8gui_session::report_context and {message, command (the request
    * that was running, null if the worker was idle), command_started, killed_by_user}. Returns the crash report it
    * wrote and what the worker printed about the crash. */
-  std::function<t8gui_crash_info (const nlohmann::json &crash)> on_crash;
+  std::function<t8gui_report_info (const nlohmann::json &crash)> on_crash;
 };
 
 /** Outcome of one worker command. */
@@ -179,9 +180,9 @@ class t8gui_session {
   double busy_since = 0;
   long long next_request_id = 1;
   double started_at = 0;
-  std::string launch_command;  /**< Command line the worker was started with. */
-  int open_streams = 0;        /**< Output pipes of the worker that are not at their end yet. */
-  bool loss_handled = false;   /**< The end of the current worker has been reported (by the command or the monitor). */
-  t8gui_crash_info last_crash; /**< The crash report about the last worker and what it printed, empty if none. */
+  std::string launch_command;   /**< Command line the worker was started with. */
+  int open_streams = 0;         /**< Output pipes of the worker that are not at their end yet. */
+  bool loss_handled = false;    /**< The end of the current worker has been reported (by the command or the monitor). */
+  t8gui_report_info last_crash; /**< The crash report about the last worker and what it printed, empty if none. */
   std::vector<std::thread> threads;
 };

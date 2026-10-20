@@ -97,7 +97,7 @@ cmake --install build --prefix ~/.local     # optional
 
 ## Crash reports
 
-When the t8code worker crashes, or you kill it while a command runs, the server writes a directory `t8gui-crash-<date>-<time>` into `~/.local/state/t8gui/crash-reports` (or `$XDG_STATE_HOME/t8gui/crash-reports`, or `--report-dir`). The crash popup and the session dialog show the path and offer `report.md` for download; the server also prints the path in its terminal.
+When the t8code worker crashes, or you kill it while a command runs, the server writes a directory `t8gui-crash-<date>-<time>` into `~/.local/state/t8gui/crash-reports` (or `$XDG_STATE_HOME/t8gui/crash-reports`, or `--report-dir`). It also packs the directory into `t8gui-crash-<date>-<time>.tar.gz` next to it. The crash popup and the session dialog show the path of that file and offer it for download; the server also prints the path in its terminal.
 
 - **`report.md`:**
   - what happened
@@ -109,9 +109,9 @@ When the t8code worker crashes, or you kill it while a command runs, the server 
 - **`replay.json`:** the pipeline steps and the command that crashed. `t8gui-worker --script replay.json` runs them without the GUI; `report.md` has the exact command.
 - **`files/`:** copies of uploaded input files, which are deleted when the server stops.
 
-For a problem that did not crash t8code, such as a mesh that looks wrong, the bug button in the toolbar writes a report on request. It goes into a directory `t8gui-report-<date>-<time>` next to the crash reports and has what a crash report has except the command, plus what you describe and a screenshot of the view (`screenshot.png`).
+For a problem that did not crash t8code, such as a mesh that looks wrong, the bug button in the toolbar writes a report on request. It goes into a directory `t8gui-report-<date>-<time>` and its `.tar.gz` next to the crash reports and has what a crash report has except the command, plus what you describe and a screenshot of the view (`screenshot.png`).
 
-To report a bug, [open an issue](https://github.com/DLR-AMR/t8gui/issues/new?template=bug_report.yml) and attach `report.md`, or the zipped directory if it has `files/`. The crash popup and the report dialog link there.
+To report a bug, [open an issue](https://github.com/DLR-AMR/t8gui/issues/new?template=bug_report.yml) and attach the report's `.tar.gz` file. The crash popup and the report dialog link there.
 
 ## Development
 

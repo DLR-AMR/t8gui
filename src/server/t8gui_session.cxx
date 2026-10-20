@@ -126,6 +126,9 @@ t8gui_session::status () const
   if (!last_crash.report.empty ()) {
     s["crash_report"] = last_crash.report;
   }
+  if (!last_crash.archive.empty ()) {
+    s["crash_archive"] = last_crash.archive;
+  }
   if (!last_crash.output.empty ()) {
     s["crash_output"] = last_crash.output;
   }
@@ -362,7 +365,7 @@ t8gui_session::start (int new_np, std::string &error)
     launch_command = command_line;
     open_streams = 2;
     loss_handled = false;
-    last_crash = t8gui_crash_info ();
+    last_crash = t8gui_report_info ();
   }
   threads.emplace_back (&t8gui_session::drain, this, new_child.stdout_fd, std::string ("worker"));
   threads.emplace_back (&t8gui_session::drain, this, new_child.stderr_fd, std::string ("worker-stderr"));
@@ -571,7 +574,7 @@ void
 t8gui_session::report_loss (const std::string &text, const nlohmann::json &command, bool by_user)
 {
   events.log ("server", text);
-  t8gui_crash_info crash_info;
+  t8gui_report_info crash_info;
   if (config.on_crash && !(by_user && command.is_null ())) {
     /* The last output (an abort message, a backtrace) may still be in the pipes. */
     wait_for_output (3000);

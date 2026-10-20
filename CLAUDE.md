@@ -177,7 +177,7 @@ When stuck or confused:
 - **Worker without the server:**
   - `build/src/worker/t8gui-worker --script <commands.json>` prints one `T8GUI_REPLY` line per command.
   - `mpiexec -n 2 build/src/worker/t8gui-worker --selftest <file.msh> <dim> <level>`
-- **Reports from the user** (`t8gui-crash-<date>-<time>/`, or `t8gui-report-<date>-<time>/` with the user's description and `screenshot.png` for a problem that did not crash; see `README.md`):
+- **Reports from the user** (`t8gui-crash-<date>-<time>/`, or `t8gui-report-<date>-<time>/` with the user's description and `screenshot.png` for a problem that did not crash; attached to issues as the `.tar.gz` of that directory; see `README.md`):
   - `report.md` has the commit the binary was built from, the command that crashed, the pipeline, the backtrace and the full log.
   - Reproduce with the worker command given there (`t8gui-worker --script replay.json`, run in the report directory).
   - If that commit is not `HEAD`, check whether later changes matter.

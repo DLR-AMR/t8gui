@@ -6,6 +6,7 @@ Usage: test_api.py --server <t8gui> --worker <t8gui-worker> --data <dir>
 """
 
 import argparse
+import io
 import json
 import os
 import shutil
@@ -14,6 +15,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -98,6 +100,12 @@ def read_report(directory):
         report = f.read()
     with open(os.path.join(directory, "replay.json"), encoding="utf-8") as f:
         return report, json.load(f)
+
+
+def archive_files(data):
+    """The files in a report's .tar.gz, by their path inside it."""
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        return {m.name: archive.extractfile(m).read() for m in archive.getmembers() if m.isfile()}
 
 
 def decode_payload(data):
@@ -258,8 +266,12 @@ def main():
               "the crash report has the log with the backtrace")
         check("Caught signal SEGV" in session.get("crash_output", "") and "] Stack " in session["crash_output"],
               "the session has what the worker printed before the crash")
-        status, data = client.request("GET", "/api/reports/" + os.path.basename(session["crash_report"]))
-        check(status == 200 and data.decode() == report, "the crash report can be downloaded")
+        name = os.path.basename(session["crash_report"])
+        status, data = client.request("GET", "/api/reports/" + name)
+        check(session.get("crash_archive") == session["crash_report"] + ".tar.gz" and status == 200
+              and archive_files(data).get(name + "/report.md", b"").decode() == report
+              and name + "/replay.json" in archive_files(data),
+              "the crash report is packed into one file, which can be downloaded")
         _, reply = client.json("POST", "/api/session/start", {"np": 2, "replay": True})
         check(reply["ok"] and [o["info"]["num_elements"] for o in reply["result"]["objects"]] == counts,
               "restart after a crash replays the pipeline")
@@ -282,8 +294,11 @@ def main():
               and "## Command" not in report and "## Backtrace" not in report
               and [step["cmd"] for step in replay] == pipeline and screenshot == png,
               "the report has the description, the screenshot and the pipeline, but no command")
-        status, data = client.request("GET", "/api/reports/" + os.path.basename(directory))
-        check(status == 200 and data.decode() == report, "the report can be downloaded")
+        name = os.path.basename(directory)
+        status, data = client.request("GET", "/api/reports/" + name)
+        files = archive_files(data) if status == 200 else {}
+        check(reply["result"]["archive"] == directory + ".tar.gz" and files.get(name + "/report.md", b"").decode() == report
+              and files.get(name + "/screenshot.png") == png, "the report is packed into one file, which can be downloaded")
         _, reply = client.multipart("/api/report", {}, {"screenshot": ("screenshot.png", b"not an image")})
         check(not reply["ok"] and "PNG" in reply["error"], "a screenshot must be a PNG image")
         status, _ = client.request("GET", "/api/reports/t8gui-report-missing")

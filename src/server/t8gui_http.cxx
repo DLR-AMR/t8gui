@@ -375,27 +375,26 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
       send_error (res, "the screenshot is not a PNG image", 400);
       return;
     }
-    const std::string directory
+    const t8gui_report_info report
       = t8gui_write_user_report (app, app.session->report_context (), description, screenshot);
-    if (directory.empty ()) {
+    if (report.report.empty ()) {
       send_error (res, "the report could not be written (the console shows why)");
       return;
     }
-    send_result (res, { { "path", directory } });
+    send_result (res, { { "path", report.report }, { "archive", report.archive } });
   });
 
-  /* report.md of a report in the report directory, by the name of its directory (which also has replay.json, input
-   * files and the screenshot). */
+  /* The archive of a report in the report directory (<name>.tar.gz, see t8gui_report.hxx), by its name. */
   server.Get (R"(/api/reports/([A-Za-z0-9_-]+))", [&app] (const httplib::Request &req, httplib::Response &res) {
     const std::string name = req.matches[1].str ();
-    const fs::path report = fs::path (app.config.report_dir) / name / "report.md";
+    const fs::path archive = fs::path (app.config.report_dir) / (name + ".tar.gz");
     std::error_code ec;
-    if (!fs::is_regular_file (report, ec)) {
+    if (!fs::is_regular_file (archive, ec)) {
       send_error (res, "there is no report " + name, 404);
       return;
     }
-    res.set_header ("Content-Disposition", "attachment; filename=\"" + name + ".md\"");
-    res.set_file_content (report.string (), "text/markdown; charset=utf-8");
+    res.set_header ("Content-Disposition", "attachment; filename=\"" + name + ".tar.gz\"");
+    res.set_file_content (archive.string (), "application/gzip");
   });
 
   server.Get ("/api/events", [&app] (const httplib::Request &, httplib::Response &res) {

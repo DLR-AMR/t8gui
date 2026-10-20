@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Cpu } from '@lucide/svelte';
   import Modal from '../Modal.svelte';
-  import { api } from '../../api/client';
+  import ReportFile from '../ReportFile.svelte';
   import { app } from '../../state/app.svelte';
 
   const server = $derived(app.status?.server);
@@ -32,11 +32,8 @@
       <strong>{session?.state === 'crashed' ? 'The worker crashed.' : 'The worker was killed.'}</strong>
       <p>{session?.message}</p>
       {#if session?.crash_report}
-        <p>
-          The crash report with the log, the pipeline and a script that reproduces it is in
-          <span class="mono path">{session.crash_report}</span>.
-          <a href={api.reportUrl(session.crash_report)} download>Download report.md</a>
-        </p>
+        <p>The crash report has the log, the pipeline and a script that reproduces it.</p>
+        <ReportFile directory={session.crash_report} archive={session.crash_archive} />
       {/if}
     </div>
   {:else if running}
@@ -112,14 +109,7 @@
     color: var(--text);
   }
   .crash p {
-    margin: 4px 0 0;
+    margin: 4px 0 8px;
     color: var(--text-2);
-  }
-  .crash .path {
-    color: var(--text);
-    word-break: break-all;
-  }
-  .crash a {
-    color: var(--accent-strong);
   }
 </style>
