@@ -527,11 +527,14 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   t8_forest_set_user_data (forest, &data);
   t8_forest_ref (source);
   t8_forest_set_adapt (forest, source, adapt_callback, args.at ("recursive").get<bool> () ? 1 : 0);
-  if (args.at ("partition").get<bool> ()) {
+  /* As in t8code's mesh handle (mesh::commit), balancing repartitions in each round only if the forest is partitioned
+   * as well: t8_forest_commit repartitions the cmesh to match the new forest only for a set partition. */
+  const bool partition = args.at ("partition").get<bool> ();
+  if (partition) {
     t8_forest_set_partition (forest, nullptr, 1);
   }
   if (args.at ("balance").get<bool> ()) {
-    t8_forest_set_balance (forest, nullptr, 0);
+    t8_forest_set_balance (forest, nullptr, partition ? 0 : 1);
   }
   if (args.at ("ghost").get<bool> ()) {
     t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
@@ -573,7 +576,8 @@ t8gui_forest_balance (t8_forest_t from, bool ghost)
   t8_forest_t forest;
   t8_forest_init (&forest);
   t8_forest_ref (from);
-  t8_forest_set_balance (forest, from, 0);
+  /* Without a partition, balancing does not repartition (see t8gui_forest_adapt). */
+  t8_forest_set_balance (forest, from, 1);
   if (ghost) {
     t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
   }

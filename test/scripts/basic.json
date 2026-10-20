@@ -33,5 +33,11 @@
   { "id": 32, "cmd": "forest.remove_hanging_nodes", "args": { "forest": 18 } },
   { "id": 33, "cmd": "forest.adapt", "args": { "forest": 18, "criterion": { "type": "all", "action": "refine" }, "resolve_hanging_nodes": true } },
   { "id": 34, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_incomplete/case.foam" } },
-  { "id": 35, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/does_not_exist.foam" } }
+  { "id": 35, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/does_not_exist.foam" } },
+  { "id": 36, "cmd": "forest.uniform", "args": { "cmesh": 9, "level": 0 } },
+  { "id": 37, "cmd": "forest.adapt", "args": { "forest": 19, "criterion": { "type": "plane", "point": [0.1, 0, 0], "normal": [1, 0, 0] }, "recursive": true, "max_level": 3, "balance": true } },
+  { "id": 38, "cmd": "object.mesh", "args": { "id": 20 } },
+  { "id": 39, "cmd": "forest.adapt", "args": { "forest": 19, "criterion": { "type": "plane", "point": [0.1, 0, 0], "normal": [1, 0, 0] }, "recursive": true, "max_level": 3 } },
+  { "id": 40, "cmd": "forest.balance", "args": { "forest": 21 } },
+  { "id": 41, "cmd": "object.mesh", "args": { "id": 22 } }
 ]

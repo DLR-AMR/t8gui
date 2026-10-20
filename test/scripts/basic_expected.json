@@ -32,5 +32,11 @@
   "32": { "error": "quadrilaterals and triangles" },
   "33": { "error": "quadrilaterals and triangles" },
   "34": { "error": "t8code could not read the OpenFOAM case" },
-  "35": { "error": "does not exist" }
+  "35": { "error": "does not exist" },
+  "36": { "num_elements": 196 },
+  "37": { "num_elements": 688, "levels": [164, 70, 158, 296] },
+  "38": { "num_cells": 688, "num_points": 576 },
+  "39": { "num_elements": 574, "levels": [180, 28, 70, 296] },
+  "40": { "num_elements": 688, "levels": [164, 70, 158, 296] },
+  "41": { "num_cells": 688, "num_points": 576 }
 }

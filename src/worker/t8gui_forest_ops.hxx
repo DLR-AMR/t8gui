@@ -65,7 +65,7 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from, const t8gui_
 t8_forest_t
 t8gui_forest_partition (t8_forest_t from, bool ghost);
 
-/** 2:1 balance a forest. Collective. */
+/** 2:1 balance a forest; the elements stay on their processes. Collective. */
 t8_forest_t
 t8gui_forest_balance (t8_forest_t from, bool ghost);
 
