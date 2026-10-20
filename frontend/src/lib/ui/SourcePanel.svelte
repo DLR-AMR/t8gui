@@ -28,7 +28,10 @@
     return String(v);
   }
 
-  const args = $derived(Object.entries(object.source.args).filter(([key]) => !['cmesh', 'forest', 'name'].includes(key)));
+  const args = $derived(Object.entries(object.source.args).filter(([key]) => !['cmesh', 'forest', 'name', 'options'].includes(key)));
+  // Cmesh options, named as in the dialogs.
+  const optionLabels = $derived(Object.fromEntries((app.sources?.cmesh_options ?? []).map((o) => [o.name, o.label])));
+  const options = $derived(Object.entries((object.source.args.options ?? {}) as Record<string, unknown>));
 
   async function exportVtk() {
     const result = await app.run<{ prefix: string }>('object.export_vtk', { id: object.id, name: object.name });
@@ -46,6 +49,10 @@
   {#each args as [key, v] (key)}
     <dt>{key}</dt>
     <dd class="mono">{value(v)}</dd>
+  {/each}
+  {#each options as [key, v] (key)}
+    <dt>{optionLabels[key] ?? key}</dt>
+    <dd>{typeof v === 'boolean' ? (v ? 'yes' : 'no') : value(v)}</dd>
   {/each}
 </dl>
 

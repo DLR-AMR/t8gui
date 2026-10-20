@@ -28,8 +28,10 @@
 #include <t8_vtk/t8_with_vtk/t8_vtk_reader.hxx>
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 namespace
@@ -513,7 +515,84 @@ const std::vector<p4est_entry> p4est_connectivities = {
   { "twowrap", 3, "Two cubes, periodic" },
 };
 
+/** A setting that t8code applies to a cmesh between t8_cmesh_init and its commit. All options are switches for now.
+ * To add one, add an entry to cmesh_options: validation, the GUI's controls and the replay follow from it. */
+struct cmesh_option_spec
+{
+  const char *name;
+  const char *label;
+  const char *description;
+  bool default_value;                           /**< t8code's default. */
+  bool debug_only;                              /**< t8code honors the option only in a debug build. */
+  void (*apply) (t8_cmesh_t cmesh, bool value); /**< Set the value on an initialized, uncommitted cmesh. */
+};
+
+const cmesh_option_spec cmesh_options[] = {
+  { "negative_volume_check", "Check for negative volumes",
+    "When it commits the cmesh, t8code aborts if a tree has a negative volume (its vertices are in the wrong order).",
+    true, true,
+    [] (t8_cmesh_t cmesh, bool value) {
+      if (!value) {
+        t8_cmesh_disable_negative_volume_check (cmesh);
+      }
+    } },
+};
+
 }  // namespace
+
+t8gui_json
+t8gui_cmesh_option_catalog ()
+{
+  t8gui_json catalog = t8gui_json::array ();
+  for (const cmesh_option_spec &spec : cmesh_options) {
+    t8gui_json option = {
+      { "name", spec.name }, { "label", spec.label },           { "description", spec.description },
+      { "type", "bool" },    { "default", spec.default_value }, { "effective", !spec.debug_only || t8gui_t8code_debug }
+    };
+    if (spec.debug_only && !t8gui_t8code_debug) {
+      option["note"] = "Only a debug build of t8code applies this option.";
+    }
+    catalog.push_back (option);
+  }
+  return catalog;
+}
+
+bool
+t8gui_cmesh_options_validate (t8gui_json &options, std::string &error)
+{
+  if (options.is_null ()) {
+    options = t8gui_json::object ();
+  }
+  if (!options.is_object ()) {
+    error = "options must be an object";
+    return false;
+  }
+  for (const auto &[name, value] : options.items ()) {
+    const auto known = [&name] (const cmesh_option_spec &spec) { return name == spec.name; };
+    if (std::none_of (std::begin (cmesh_options), std::end (cmesh_options), known)) {
+      error = "unknown cmesh option '" + name + "'";
+      return false;
+    }
+    if (!value.is_boolean ()) {
+      error = "cmesh option '" + name + "' must be true or false";
+      return false;
+    }
+  }
+  t8gui_json normalized = t8gui_json::object ();
+  for (const cmesh_option_spec &spec : cmesh_options) {
+    normalized[spec.name] = options.value (spec.name, spec.default_value);
+  }
+  options = normalized;
+  return true;
+}
+
+void
+t8gui_cmesh_options_apply (t8_cmesh_t cmesh, const t8gui_json &options)
+{
+  for (const cmesh_option_spec &spec : cmesh_options) {
+    spec.apply (cmesh, options.at (spec.name).get<bool> ());
+  }
+}
 
 t8gui_json
 t8gui_example_catalog ()
@@ -663,23 +742,26 @@ t8gui_example_validate (const std::string &example, t8gui_json &params, std::str
 }
 
 t8_cmesh_t
-t8gui_example_build (const t8gui_worker &worker, const std::string &example, const t8gui_json &params)
+t8gui_example_build (const t8gui_worker &worker, const std::string &example, const t8gui_json &params,
+                     const t8gui_json &options)
 {
   const example_spec *spec = find_example (example);
   T8_ASSERT (spec != nullptr);
   t8_cmesh_t cmesh;
   t8_cmesh_init (&cmesh);
+  t8gui_cmesh_options_apply (cmesh, options);
   spec->build (&cmesh, params, worker.comm, worker.package_id);
   return cmesh;
 }
 
 t8_cmesh_t
-t8gui_msh_read (const std::string &path, int dim, bool use_cad, sc_MPI_Comm comm)
+t8gui_msh_read (const std::string &path, int dim, bool use_cad, const t8gui_json &options, sc_MPI_Comm comm)
 {
   /* t8code appends ".msh" to the prefix itself. The server guarantees the extension. */
   const std::string prefix = path.substr (0, path.size () - 4);
   t8_cmesh_t cmesh;
   t8_cmesh_init (&cmesh);
+  t8gui_cmesh_options_apply (cmesh, options);
   /* partition = 1 with master 0: only rank 0 parses the file and a failure is known on all ranks. */
   t8_cmesh_from_msh_file (&cmesh, prefix.c_str (), 1, comm, dim, 0, use_cad ? 1 : 0);
   return cmesh;
@@ -706,10 +788,11 @@ t8gui_p4est_validate (const std::string &name, int dim, std::string &error)
 }
 
 t8_cmesh_t
-t8gui_p4est_build (const std::string &name, int dim, sc_MPI_Comm comm)
+t8gui_p4est_build (const std::string &name, int dim, const t8gui_json &options, sc_MPI_Comm comm)
 {
   t8_cmesh_t cmesh;
   t8_cmesh_init (&cmesh);
+  t8gui_cmesh_options_apply (cmesh, options);
   if (dim == 2) {
     p4est_connectivity_t *conn = p4est_connectivity_new_byname (name.c_str ());
     t8_cmesh_new_from_p4est (cmesh, conn, comm, 0);

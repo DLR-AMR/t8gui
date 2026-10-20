@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Modal from '../Modal.svelte';
+  import CmeshOptions from '../CmeshOptions.svelte';
   import { app } from '../../state/app.svelte';
   import type { ExampleSpec } from '../../api/types';
 
@@ -12,6 +13,7 @@
   let p4estChoice = $state<{ name: string; dim: number } | null>(null);
   let values = $state<Record<string, number | boolean | string>>({});
   let name = $state('');
+  let cmeshOptions = $state<Record<string, boolean>>({});
   let creating = $state(false);
   let filter = $state('');
 
@@ -30,7 +32,7 @@
 
   async function create() {
     creating = true;
-    const args: Record<string, unknown> = {};
+    const args: Record<string, unknown> = { options: $state.snapshot(cmeshOptions) };
     if (name.trim()) args.name = name.trim();
     const result = p4estChoice
       ? await app.run('cmesh.p4est', { connectivity: p4estChoice.name, dim: p4estChoice.dim, ...args })
@@ -93,6 +95,7 @@
         {/each}
       {/if}
       <label class="field"><span>Name</span><input type="text" placeholder="automatic" bind:value={name} /></label>
+      <CmeshOptions bind:values={cmeshOptions} />
     </div>
   </div>
   {#snippet footer()}

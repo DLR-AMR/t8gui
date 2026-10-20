@@ -24,6 +24,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - The p4est/p8est built-in connectivities.
   - VTK files, if t8code was built with VTK.
   - OpenFOAM cases, opened through the `.foam` file in the case directory and read from `constant/polyMesh` by t8code's OpenFOAM reader.
+  - Cmesh options for examples, Gmsh files and p4est connectivities, such as turning off the negative volume check of a debug build of t8code. t8code's OpenFOAM and VTK readers set up the cmesh themselves and take none.
 - **Forests:**
   - Uniform refinement with the default, standalone or subelement scheme.
   - Adaptation by sphere, plane, level, random or the selected elements (refine, coarsen or delete).

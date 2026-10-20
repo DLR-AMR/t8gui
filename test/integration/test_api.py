@@ -188,8 +188,11 @@ def main():
 
         _, sources = client.json("GET", "/api/sources")
         check(len(sources["result"]["examples"]) == 33, "example catalog is available")
+        check([o["name"] for o in sources["result"]["cmesh_options"]] == ["negative_volume_check"],
+              "cmesh options are available")
 
-        cmesh = client.command("cmesh.example", example="hypercube", params={"eclass": "quad"})
+        cmesh = client.command("cmesh.example", example="hypercube", params={"eclass": "quad"},
+                               options={"negative_volume_check": False})
         forest = client.command("forest.uniform", cmesh=cmesh["id"], level=3)
         check(forest["info"]["num_elements"] == 64 and forest["info"]["elements_per_rank"] == [32, 32],
               "uniform level 3 quad forest on two ranks")
@@ -248,6 +251,9 @@ def main():
         check(reply["ok"] and reply["result"]["session"]["np"] == 3, "restart on 3 processes")
         after = [o["info"]["num_elements"] for o in reply["result"]["objects"]]
         check(after == counts, "replay reproduces the pipeline on another number of processes")
+        replayed = next(o for o in reply["result"]["objects"] if o["id"] == cmesh["id"])
+        check(replayed["source"]["args"]["options"] == {"negative_volume_check": False},
+              "replay keeps the cmesh options")
 
         # A rank crashes while the worker is idle: the job dies, the server notices, writes a crash report (libsc
         # prints a backtrace for SIGSEGV) and can restart and replay.

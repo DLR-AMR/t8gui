@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ArrowUp, ChevronRight, File as FileIcon, Folder, HardDrive, House, Pencil, Upload } from '@lucide/svelte';
   import Modal from '../Modal.svelte';
+  import CmeshOptions from '../CmeshOptions.svelte';
   import { api } from '../../api/client';
   import type { Listing, Sniff } from '../../api/types';
   import { app } from '../../state/app.svelte';
@@ -24,6 +25,7 @@
   // Options
   let dim = $state(3);
   let useCad = $state(true);
+  let cmeshOptions = $state<Record<string, boolean>>({});
 
   // Curved geometry from CAD: t8code needs OpenCASCADE and a matching .brep (the worker refuses CAD otherwise).
   const occ = $derived(!!app.sources?.capabilities.occ);
@@ -134,7 +136,7 @@
     if (!sniff || !selected) return;
     opening = true;
     let result: unknown = null;
-    if (sniff.format === 'msh') result = await app.run('cmesh.msh', { path: selected, dim, use_cad: useCad && !mshCadProblem });
+    if (sniff.format === 'msh') result = await app.run('cmesh.msh', { path: selected, dim, use_cad: useCad && !mshCadProblem, options: $state.snapshot(cmeshOptions) });
     else if (sniff.format === 'vtk') result = await app.run('cmesh.vtk', { path: selected });
     else if (sniff.format === 'openfoam') result = await app.run('cmesh.openfoam', { path: selected });
     opening = false;
@@ -261,6 +263,7 @@
                 ? 'Refined elements follow the CAD surfaces; elements are drawn with straight edges.'
                 : 'The nodes have no parametric coordinates (gmsh: Mesh.SaveParametric = 1).')}
           </p>
+          <CmeshOptions bind:values={cmeshOptions} />
         {:else if sniff.format === 'vtk'}
           <p>VTK file. {app.sources?.capabilities.vtk ? 'Read with t8code’s VTK reader.' : 'This t8code was built without VTK.'}</p>
         {:else if sniff.format === 'openfoam' && sniff.openfoam}

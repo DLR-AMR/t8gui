@@ -105,9 +105,24 @@ export interface ExampleSpec {
   params: ExampleParam[];
 }
 
+/** A setting that t8code applies to a cmesh before committing it (see t8gui_cmesh_option_catalog in the worker). */
+export interface CmeshOption {
+  name: string;
+  label: string;
+  description: string;
+  type: 'bool';
+  /** t8code's default. */
+  default: boolean;
+  /** False if this t8code ignores the option; then \a note says why. */
+  effective: boolean;
+  note?: string;
+}
+
 export interface Sources {
   examples: ExampleSpec[];
   p4est: { name: string; dim: number; description: string }[];
+  /** Options of the examples, Gmsh files and p4est connectivities (t8code's other readers set up the cmesh themselves). */
+  cmesh_options: CmeshOption[];
   schemes: string[];
   log_levels: string[];
   capabilities: { vtk: boolean; occ: boolean; subelements: boolean };

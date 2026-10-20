@@ -56,13 +56,6 @@ readable_file (const std::string &path)
   return stat (path.c_str (), &st) == 0 && S_ISREG (st.st_mode) && access (path.c_str (), R_OK) == 0;
 }
 
-/** t8code defines T8_ENABLE_DEBUG (publicly) when it is built in debug mode: no optimization, many checks. */
-#if T8_ENABLE_DEBUG
-constexpr bool t8code_debug_build = true;
-#else
-constexpr bool t8code_debug_build = false;
-#endif
-
 std::string
 t8code_version ()
 {
@@ -145,7 +138,7 @@ hello (t8gui_worker &worker)
   return { { "protocol", 1 },
            { "t8gui_version", T8GUI_VERSION },
            { "t8code_version", t8code_version () },
-           { "t8code_debug", t8code_debug_build },
+           { "t8code_debug", t8gui_t8code_debug },
            { "mpi_size", worker.size },
            { "pids", pids },
            { "hostname", hostname },
@@ -154,6 +147,7 @@ hello (t8gui_worker &worker)
            { "schemes", { "default", "standalone", "subelement" } },
            { "log_levels", levels },
            { "examples", t8gui_example_catalog () },
+           { "cmesh_options", t8gui_cmesh_option_catalog () },
            { "p4est", t8gui_p4est_catalog () } };
 }
 
@@ -223,6 +217,15 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
   if (args.contains ("name") && !args["name"].is_string ()) {
     return fail ("'name' must be a string");
   }
+  /* Validate and complete the cmesh options of a source command. */
+  const auto take_cmesh_options = [&args, &error] () {
+    t8gui_json options = args.value ("options", t8gui_json::object ());
+    if (!t8gui_cmesh_options_validate (options, error)) {
+      return false;
+    }
+    args["options"] = options;
+    return true;
+  };
 
   if (cmd == "hello" || cmd == "object.list" || cmd == "worker.memory" || cmd == "shutdown") {
     return true;
@@ -236,7 +239,7 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
       return fail (error);
     }
     args["params"] = params;
-    return true;
+    return take_cmesh_options () ? true : fail (error);
   }
   if (cmd == "cmesh.msh") {
     const std::string path = args.value ("path", "");
@@ -259,9 +262,12 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     }
     args["dim"] = dim;
     args["use_cad"] = use_cad;
-    return true;
+    return take_cmesh_options () ? true : fail (error);
   }
   if (cmd == "cmesh.openfoam") {
+    if (args.contains ("options")) {
+      return fail ("t8code's OpenFOAM reader sets up the cmesh itself, so it takes no cmesh options");
+    }
     const std::string path = args.value ("path", "");
     /* t8code's OpenFOAM reader aborts (SC_CHECK_ABORTF in its constructor) if the .foam file does not exist. Missing
      * or unreadable mesh files are left to the reader, which reports them itself. */
@@ -278,11 +284,14 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     }
     args["connectivity"] = name;
     args["dim"] = dim;
-    return true;
+    return take_cmesh_options () ? true : fail (error);
   }
   if (cmd == "cmesh.vtk") {
     if (!t8gui_have_vtk ()) {
       return fail ("reading VTK files needs a t8code built with VTK");
+    }
+    if (args.contains ("options")) {
+      return fail ("t8code's VTK reader sets up the cmesh itself, so it takes no cmesh options");
     }
     const std::string path = args.value ("path", "");
     if (!(ends_with (path, ".vtu") || ends_with (path, ".vtp") || ends_with (path, ".pvtu")
@@ -417,7 +426,7 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     std::string name;
     if (cmd == "cmesh.example") {
       const std::string example = args.at ("example").get<std::string> ();
-      cmesh = t8gui_example_build (worker, example, args.at ("params"));
+      cmesh = t8gui_example_build (worker, example, args.at ("params"), args.at ("options"));
       for (const t8gui_json &entry : t8gui_example_catalog ()) {
         if (entry.at ("id") == example) {
           name = entry.at ("label").get<std::string> ();
@@ -426,7 +435,8 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     }
     else if (cmd == "cmesh.msh") {
       const std::string path = args.at ("path").get<std::string> ();
-      cmesh = t8gui_msh_read (path, args.at ("dim").get<int> (), args.at ("use_cad").get<bool> (), worker.comm);
+      cmesh = t8gui_msh_read (path, args.at ("dim").get<int> (), args.at ("use_cad").get<bool> (), args.at ("options"),
+                              worker.comm);
       name = basename_of (path);
       error = "t8code could not read " + name
               + " (only ASCII MSH 4.x with first-order elements of the chosen dimension is supported)";
@@ -439,7 +449,7 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     }
     else if (cmd == "cmesh.p4est") {
       const int dim = args.at ("dim").get<int> ();
-      cmesh = t8gui_p4est_build (args.at ("connectivity").get<std::string> (), dim, worker.comm);
+      cmesh = t8gui_p4est_build (args.at ("connectivity").get<std::string> (), dim, args.at ("options"), worker.comm);
       name = std::string (dim == 2 ? "p4est " : "p8est ") + args.at ("connectivity").get<std::string> ();
     }
     else {

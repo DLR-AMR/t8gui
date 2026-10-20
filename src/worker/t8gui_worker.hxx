@@ -38,6 +38,13 @@
 
 using t8gui_json = nlohmann::json;
 
+/** t8code defines T8_ENABLE_DEBUG (publicly) when it is built in debug mode: no optimization, many checks. */
+#if T8_ENABLE_DEBUG
+constexpr bool t8gui_t8code_debug = true;
+#else
+constexpr bool t8gui_t8code_debug = false;
+#endif
+
 /** The kind of a pipeline object. */
 enum class t8gui_object_kind { cmesh, forest };
 

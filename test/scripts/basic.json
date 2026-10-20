@@ -39,5 +39,11 @@
   { "id": 38, "cmd": "object.mesh", "args": { "id": 20 } },
   { "id": 39, "cmd": "forest.adapt", "args": { "forest": 19, "criterion": { "type": "plane", "point": [0.1, 0, 0], "normal": [1, 0, 0] }, "recursive": true, "max_level": 3 } },
   { "id": 40, "cmd": "forest.balance", "args": { "forest": 21 } },
-  { "id": 41, "cmd": "object.mesh", "args": { "id": 22 } }
+  { "id": 41, "cmd": "object.mesh", "args": { "id": 22 } },
+  { "id": 42, "cmd": "cmesh.example", "args": { "example": "hypercube", "params": { "eclass": "quad" } } },
+  { "id": 43, "cmd": "cmesh.msh", "args": { "path": "@DATA@/circlesquare_hybrid_hole.msh", "dim": 2, "options": { "negative_volume_check": false } } },
+  { "id": 44, "cmd": "cmesh.p4est", "args": { "connectivity": "unit", "dim": 2, "options": { "negative_volume_check": false } } },
+  { "id": 45, "cmd": "cmesh.example", "args": { "example": "hypercube", "options": { "check_everything": true } } },
+  { "id": 46, "cmd": "cmesh.example", "args": { "example": "hypercube", "options": { "negative_volume_check": 0 } } },
+  { "id": 47, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/case.foam", "options": {} } }
 ]

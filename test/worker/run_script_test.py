@@ -96,7 +96,10 @@ def main():
             if not result.get("t8code_version"):
                 failures.append(f"request {rid}: no t8code_version")
             check(rid, "examples", len(result.get("examples", [])), want["hello"]["num_examples"])
+            check(rid, "cmesh options", len(result.get("cmesh_options", [])), want["hello"]["num_cmesh_options"])
             check(rid, "mpi_size", result.get("mpi_size"), args.np)
+        if "options" in want:
+            check(rid, "options", result.get("source", {}).get("args", {}).get("options"), want["options"])
         if "deleted" in want:
             check(rid, "deleted", result.get("deleted"), want["deleted"])
         if "num_objects" in want:
