@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PipelineObject } from '../api/types';
   import { app } from '../state/app.svelte';
+  import { COMMAND_LABELS } from './labels';
 
   let { object }: { object: PipelineObject } = $props();
   const parent = $derived(app.object(object.parent));
@@ -8,20 +9,6 @@
   const hasSubelements = $derived(!!object.info.subelements);
   const subelementScheme = $derived(object.info.scheme === 'subelement');
 
-  const commandLabels: Record<string, string> = {
-    'cmesh.example': 'Example mesh',
-    'cmesh.msh': 'Gmsh file',
-    'cmesh.openfoam': 'OpenFOAM case',
-    'cmesh.p4est': 'p4est connectivity',
-    'cmesh.vtk': 'VTK file',
-    'cmesh.partition': 'Partition',
-    'forest.uniform': 'Uniform refinement',
-    'forest.adapt': 'Adaptation',
-    'forest.partition': 'Partition',
-    'forest.balance': '2:1 balance',
-    'forest.remove_hanging_nodes': 'Hanging node removal',
-    'forest.discard_subelements': 'Subelements discarded',
-  };
 
   function value(v: unknown): string {
     if (Array.isArray(v)) return v.length > 8 ? `${v.length} values` : `[${v.join(', ')}]`;
@@ -42,7 +29,7 @@
 
 <dl class="facts">
   <dt>Created by</dt>
-  <dd>{commandLabels[object.source.cmd] ?? object.source.cmd}</dd>
+  <dd>{COMMAND_LABELS[object.source.cmd] ?? object.source.cmd}</dd>
   {#if parent}
     <dt>From</dt>
     <dd><button class="link" onclick={() => app.setActive(parent.id)}>{parent.name}</button></dd>

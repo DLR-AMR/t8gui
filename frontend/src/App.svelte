@@ -21,11 +21,21 @@
   import AboutDialog from './lib/ui/dialogs/AboutDialog.svelte';
   import ReportDialog from './lib/ui/dialogs/ReportDialog.svelte';
   import AuthOverlay from './lib/ui/AuthOverlay.svelte';
+  import { busyLabel } from './lib/ui/labels';
 
   let container: HTMLDivElement;
   let leftWidth = $state(300);
   let rightWidth = $state(320);
   let consoleHeight = $state(200);
+
+  // The busy indicator appears only for commands that take noticeably long, and counts seconds after a while.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!app.busy) return;
+    const timer = window.setInterval(() => (now = Date.now()), 250);
+    return () => window.clearInterval(timer);
+  });
+  const busyFor = $derived(app.busy ? now - app.busy.since : 0);
 
   onMount(() => {
     app.viewer = new Viewer(
@@ -112,10 +122,10 @@
           </div>
         </div>
       {/if}
-      {#if app.busy}
+      {#if app.busy && busyFor >= 300}
         <div class="busy" aria-live="polite">
           <span class="spinner"></span>
-          <span>Running <span class="mono">{app.busy.cmd}</span>…</span>
+          <span>{busyLabel(app.busy.cmd)}…{#if busyFor >= 2000}{' '}<span class="muted num">{Math.floor(busyFor / 1000)} s</span>{/if}</span>
           <button class="btn ghost danger" onclick={() => app.killWorker()} title="Kill the t8code processes">Kill</button>
         </div>
       {/if}

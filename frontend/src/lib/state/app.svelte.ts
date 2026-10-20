@@ -15,6 +15,8 @@ export interface Notice {
   id: number;
   kind: 'error' | 'info' | 'success';
   text: string;
+  /** Milliseconds until it goes away by itself, 0 for never. */
+  timeout: number;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -67,6 +69,7 @@ class AppState {
   dialog = $state<DialogName>(null);
   dialogContext = $state<Record<string, unknown>>({});
   notices = $state<Notice[]>([]);
+  private noticeTimers = new Map<number, number>();
 
   viewer: Viewer | null = null;
   private nextNotice = 1;
@@ -98,16 +101,28 @@ class AppState {
 
   // ---- Notices -----------------------------------------------------------------------------------
 
-  notify(kind: Notice['kind'], text: string, timeout = kind === 'error' ? 9000 : 3500) {
+  /** Show a notice. Errors stay until dismissed; others go after \a timeout ms, counted while the pointer is not on
+   * them (see holdNotice). */
+  notify(kind: Notice['kind'], text: string, timeout = 3500) {
     // The command that crashed fails with the message the crash popup shows already.
     const session = this.session;
     if (this.dialog === 'crash' && session?.state === 'crashed' && session.message && text.includes(session.message)) return;
     const id = this.nextNotice++;
-    this.notices = [...this.notices, { id, kind, text }];
-    window.setTimeout(() => this.dismiss(id), timeout);
+    this.notices = [...this.notices, { id, kind, text, timeout: kind === 'error' ? 0 : timeout }];
+    this.holdNotice(id, false);
+  }
+
+  /** Pause (\a hold) or restart the timeout of a notice. */
+  holdNotice(id: number, hold: boolean) {
+    window.clearTimeout(this.noticeTimers.get(id));
+    this.noticeTimers.delete(id);
+    const timeout = this.notices.find((n) => n.id === id)?.timeout ?? 0;
+    if (!hold && timeout > 0) this.noticeTimers.set(id, window.setTimeout(() => this.dismiss(id), timeout));
   }
 
   dismiss(id: number) {
+    window.clearTimeout(this.noticeTimers.get(id));
+    this.noticeTimers.delete(id);
     this.notices = this.notices.filter((n) => n.id !== id);
   }
 
