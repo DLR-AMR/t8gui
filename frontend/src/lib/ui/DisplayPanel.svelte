@@ -132,7 +132,7 @@
       {#if (display.process ?? null) !== null && object.info.ghosts && (display.ghosts ?? true)}
         {@const opacity = display.ghostOpacity ?? GHOST_OPACITY}
         <label class="field">
-          <span>Their opacity</span>
+          <span>Opacity</span>
           <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.ghostOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
         </label>
       {/if}
