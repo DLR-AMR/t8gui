@@ -154,7 +154,7 @@
     {#if display.clip.seeThrough}
       {@const opacity = display.clip.seeThroughOpacity ?? SEE_THROUGH_OPACITY}
       <label class="field">
-        <span>Its opacity</span>
+        <span>Opacity</span>
         <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.clip.seeThroughOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
       </label>
     {/if}
@@ -182,7 +182,7 @@
     {#if display.threshold.seeThrough}
       {@const opacity = display.threshold.seeThroughOpacity ?? SEE_THROUGH_OPACITY}
       <label class="field">
-        <span>Its opacity</span>
+        <span>Opacity</span>
         <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.threshold.seeThroughOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
       </label>
     {/if}

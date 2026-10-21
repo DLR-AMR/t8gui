@@ -55,7 +55,7 @@ export class MeshActor {
   readonly wireMat: THREE.RawShaderMaterial;
   readonly pointMat: THREE.RawShaderMaterial;
   /** The see-through parts, each with its own materials (for its opacity) and objects. */
-  readonly seeThrough: { spec: SeeThroughSpec; materials: Materials; objects: Part[] }[];
+  readonly seeThrough: { spec: SeeThroughSpec; materials: Materials; depth: THREE.RawShaderMaterial; objects: Part[] }[];
   readonly pickMeshMat = pickMaterial();
   readonly pickLineMat = pickMaterial();
   readonly pickPointMat = pickMaterial();
@@ -91,6 +91,7 @@ export class MeshActor {
     this.seeThrough = SEE_THROUGH.map((spec) => ({
       spec,
       materials: { surface: surfaceMaterial(this.colors), line: lineMaterial(this.colors), wire: lineMaterial(this.colors), point: lineMaterial(this.colors) },
+      depth: Object.assign(surfaceMaterial(this.colors), { colorWrite: false }),
       objects: [],
     }));
     this.group.name = `object-${objectId}`;
@@ -203,10 +204,14 @@ export class MeshActor {
       const built = seeThrough[i];
       if (!built) return;
       const parts = this.parts(built, part.materials, part.spec.pickable);
-      for (const object of [parts.surface, parts.wireframe, parts.lines, parts.points]) {
+      // The surface first goes into the depth buffer alone, after everything opaque; then only its front-most faces
+      // pass the depth test and get color. Without this, the part's back faces would show through its front faces.
+      const depth = parts.surface ? new THREE.Mesh(parts.surface.geometry, part.depth) : null;
+      if (depth) this.group.add(depth);
+      for (const object of [depth, parts.surface, parts.wireframe, parts.lines, parts.points]) {
         if (!object) continue;
-        object.userData.kind = object === parts.surface ? 'surface' : object === parts.wireframe ? 'wireframe' : object === parts.points ? 'points' : 'lines';
-        object.renderOrder = 1;
+        object.userData.kind = object === parts.surface || object === depth ? 'surface' : object === parts.wireframe ? 'wireframe' : object === parts.points ? 'points' : 'lines';
+        object.renderOrder = object === depth ? 1 : 2;
         part.objects.push(object);
       }
     });
@@ -345,7 +350,7 @@ export class MeshActor {
 
   dispose() {
     for (const object of [this.surface, this.wireframe, this.lines, this.points, ...this.seeThrough.flatMap((p) => p.objects)]) object?.geometry.dispose();
-    const seeThroughMaterials = this.seeThrough.flatMap((p) => Object.values(p.materials));
+    const seeThroughMaterials = this.seeThrough.flatMap((p) => [...Object.values(p.materials), p.depth]);
     for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, ...seeThroughMaterials, this.pickMeshMat, this.pickLineMat, this.pickPointMat]) {
       material.dispose();
     }
