@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
-import { distinctColoring, legendTicks } from './coloring';
+import { distinctColoring, elementDataAt, fieldOptions, fieldValues, legendTicks } from './coloring';
 import { HARD_CONFLICTS } from './colormaps';
 import { decodePayload } from '../api/payload';
 
@@ -136,6 +136,42 @@ describe('decodePayload', () => {
     expect(Array.from(mesh.points)).toEqual(Array.from(points));
     expect(Array.from(mesh.offsets)).toEqual([0, 2]);
     expect(mesh.object).toBe(3);
+  });
+});
+
+describe('element data', () => {
+  it('decodes a vector field and colors by its magnitude or a component', () => {
+    const arrays = [
+      { name: 'points', dtype: 'f32', components: 3, count: 3, offset: 0, role: 'geometry' },
+      { name: 'cell_types', dtype: 'u8', components: 1, count: 2, offset: 40, role: 'geometry' },
+      { name: 'connectivity', dtype: 'u32', components: 1, count: 4, offset: 48, role: 'geometry' },
+      { name: 'data:v', dtype: 'f64', components: 3, count: 2, offset: 64, role: 'field', kind: 'continuous', label: 'v', element_data: true },
+    ];
+    let text = JSON.stringify({ kind: 'forest', object: 1, dim: 1, num_cells: 2, num_points: 3, origin: [0, 0, 0], bbox: [0, 0, 0, 2, 0, 0], mpi_size: 1, cells_per_rank: [2], data_revision: 2, arrays });
+    while (text.length % 8) text += ' ';
+    const buffer = new ArrayBuffer(16 + text.length + 112);
+    const view = new DataView(buffer);
+    'T8GM'.split('').forEach((ch, i) => view.setUint8(i, ch.charCodeAt(0)));
+    view.setUint32(4, 1, true);
+    view.setUint32(8, text.length, true);
+    new Uint8Array(buffer, 16, text.length).set(new TextEncoder().encode(text));
+    const data = 16 + text.length;
+    new Float32Array(buffer, data, 9).set([0, 0, 0, 1, 0, 0, 2, 0, 0]);
+    new Uint8Array(buffer, data + 40, 2).set([1, 1]);
+    new Uint32Array(buffer, data + 48, 4).set([0, 1, 1, 2]);
+    new Float64Array(buffer, data + 64, 6).set([3, 4, 0, 0, 0, 2]);
+    const mesh = decodePayload(buffer);
+    expect(mesh.dataRevision).toBe(2);
+    const options = fieldOptions(mesh).filter((o) => o.group === 'Element data');
+    expect(options.map((o) => [o.id, o.label])).toEqual([
+      ['data:v', 'v magnitude'],
+      ['data:v:0', 'v X'],
+      ['data:v:1', 'v Y'],
+      ['data:v:2', 'v Z'],
+    ]);
+    expect(Array.from(fieldValues(mesh, 'data:v'))).toEqual([5, 2]);
+    expect(Array.from(fieldValues(mesh, 'data:v:1'))).toEqual([4, 0]);
+    expect(elementDataAt(mesh, 1)).toEqual([['v', '(0.000, 0.000, 2.000)']]);
   });
 });
 

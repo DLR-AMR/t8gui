@@ -31,6 +31,11 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Adaptation by sphere, plane, level, random or the selected elements (refine, coarsen or delete).
   - Partition and 2:1 balance.
   - Hanging-node removal with subelements.
+- **Element data:**
+  - Values on the elements of a forest, with any number of components (a scalar or a vector): a constant, a linear function or a Gaussian of the element center, or Python functions you write.
+  - Python: `setup()` runs once on every process (import modules, read files) and its result goes to `element(data, coords, level, element_id, eclass)`, which returns the value of each element. Every process runs its own Python, the one given with `--python`, so it can be one with numpy or pandas.
+  - The data follows the forest as t8code's mesh handle carries it: adapting interpolates it (refined elements keep the value of their parent, coarsened families get their mean), partitioning moves it to the new processes. t8code relates only elements one level apart, so a forest with data can not be adapted recursively, balanced unless it is balanced already, or get subelements.
+  - Shown as a coloring field (a vector by its magnitude or by one component), in the hover readout and the selection, and written to VTK files.
 - **Pipeline browser:**
   - Every object is shown in a tree with eye toggles, renaming, deletion and VTK export.
   - Creating an object hides its input, as in ParaView.
@@ -39,7 +44,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - **Rendering options:** opacity, shrink, clipping of whole elements, and thresholds on any field.
   - **Camera and export:** ±X/±Y/±Z/isometric views, perspective or orthographic projection, PNG screenshots.
 - **Coloring:**
-  - **Fields:** refinement level, tree, MPI rank, element shape, element id (the space-filling-curve order) or volume.
+  - **Fields:** refinement level, tree, MPI rank, element shape, element id (the space-filling-curve order), volume or element data.
   - **Legend:** shown in the viewport for the active object.
   - **Palettes:** categorical colors come from a palette checked for color-vision deficiencies, and the sequential maps are perceptually uniform.
   - **Legend:** shown in the viewport for the active object; drag it to move it, drag its top-left corner to resize it, double-click to put it back. Marks on a range bar show where its labeled values lie.
@@ -91,10 +96,11 @@ cmake --install build --prefix ~/.local     # optional
 - `--max-elements N` caps uniform refinements.
 - `--host 0.0.0.0` listens on all interfaces. The token is always required.
 - `--report-dir DIR` changes where crash reports are written.
+- `--python PATH` picks the Python for element data from Python functions (default `python3`), for example the `python` of a conda environment with pandas. `--no-python` switches Python off.
 
 **Security:**
 - Every API request needs the token. It is stored in a cookie when you open the link.
-- Whoever has the token can open every file that the user running t8gui can read, so share the link only with people you would give your login to.
+- Whoever has the token can open every file that the user running t8gui can read and run Python code as that user (unless `--no-python`), so share the link only with people you would give your login to.
 - Requests with foreign `Host` or `Origin` headers are rejected.
 
 ## Crash reports

@@ -44,6 +44,7 @@ Node.js is only needed for building t8gui, not for running it. Any version from 
 
 - **MPICH and Open MPI both installed:** `mpicc` and `mpiexec` then point to Open MPI. To build with MPICH, add `-DMPI_EXECUTABLE_SUFFIX=.mpich` to the first `cmake` command in step 2.
 - **Browser:** t8gui needs WebGL 2, which all current versions of Chrome, Edge, Firefox and Safari have.
+- **Python:** element data from Python functions runs with `python3` from the `PATH`, or the interpreter given with `--python` (any Python 3). Modules such as numpy or pandas come from that interpreter's environment.
 
 ## 2. Build and install
 

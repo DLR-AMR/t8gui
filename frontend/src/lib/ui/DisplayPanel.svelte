@@ -4,6 +4,7 @@
   import { fieldOptions, fieldValues, valueRange } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
   import type { DisplaySettings, Representation } from '../viewer/display';
+  import FieldOptions from './FieldOptions.svelte';
   import Section from './Section.svelte';
 
   let { object }: { object: PipelineObject } = $props();
@@ -77,7 +78,7 @@
   <label class="field">
     <span>Color by</span>
     <select value={display.coloring.field} onchange={(e) => update((d) => { d.coloring.field = (e.target as HTMLSelectElement).value; d.coloring.range = null; })}>
-      {#each fields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+      <FieldOptions {fields} />
     </select>
   </label>
   {#if field?.kind === 'continuous' || field?.kind === 'ordinal'}
@@ -152,7 +153,7 @@
     <label class="field">
       <span>Field</span>
       <select value={display.threshold.field} onchange={(e) => update((d) => { d.threshold.field = (e.target as HTMLSelectElement).value; [d.threshold.min, d.threshold.max] = thresholdRange(d.threshold.field); })}>
-        {#each numericFields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+        <FieldOptions fields={numericFields} />
       </select>
     </label>
     <label class="field">

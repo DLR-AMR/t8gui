@@ -29,6 +29,8 @@ const BUSY_LABELS: Record<string, string> = {
   'forest.balance': 'Balancing',
   'forest.remove_hanging_nodes': 'Removing hanging nodes',
   'forest.discard_subelements': 'Discarding subelements',
+  'forest.add_data': 'Computing the element data',
+  'forest.remove_data': 'Removing the element data',
   'object.mesh': 'Loading the mesh',
   'object.element': 'Reading the element',
   'object.export_vtk': 'Writing VTK files',

@@ -14,6 +14,7 @@
   } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
   import ActionIcon from './ActionIcon.svelte';
+  import FieldOptions from './FieldOptions.svelte';
   import { tooltip } from './tooltip';
   import { fieldOptions } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
@@ -116,7 +117,7 @@
     </select>
     {#if display && fields.length > 0}
       <select class="field" value={display.coloring.field} onchange={setField} title="Color by">
-        {#each fields as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+        <FieldOptions {fields} />
       </select>
     {/if}
     {#if fieldKind === 'continuous' || fieldKind === 'ordinal'}

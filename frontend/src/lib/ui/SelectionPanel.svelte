@@ -2,7 +2,7 @@
   import { Crosshair, X } from '@lucide/svelte';
   import { app } from '../state/app.svelte';
   import { tooltip } from './tooltip';
-  import { SHAPE_LABELS, fieldValues } from '../viewer/coloring';
+  import { SHAPE_LABELS, elementDataAt, fieldValues, formatValue } from '../viewer/coloring';
 
   const objectId = $derived(app.selection.objectId);
   const object = $derived(app.object(objectId));
@@ -19,16 +19,12 @@
       rank: fieldValues(mesh, 'mpi_rank'),
       volume: mesh.fields.find((f) => f.name === 'volume')?.values,
       level,
+      data: mesh.fields.filter((f) => f.elementData).map((f) => f.label),
     };
   });
 
 
   const shown = $derived(cells.slice(0, 1000));
-
-  function fmt(v: number | undefined) {
-    if (v === undefined) return '';
-    return Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : v.toPrecision(4);
-  }
 
   async function adapt(action: 'refine' | 'coarsen' | 'remove') {
     if (objectId === null) return;
@@ -109,14 +105,17 @@
           <dt>Rank</dt>
           <dd class="num">{details.rank}</dd>
           <dt>Volume</dt>
-          <dd class="num">{fmt(details.volume)}</dd>
+          <dd class="num">{formatValue(details.volume)}</dd>
           {#if details.linear_id}<dt>Linear id</dt><dd class="mono">{details.linear_id}</dd>{/if}
           <dt>Centroid</dt>
-          <dd class="mono">{details.centroid.map(fmt).join(', ')}</dd>
+          <dd class="mono">{details.centroid.map(formatValue).join(', ')}</dd>
+          {#if mesh && details.id < mesh.numCells}
+            {#each elementDataAt(mesh, details.id) as [label, value] (label)}<dt>{label}</dt><dd class="num">{value}</dd>{/each}
+          {/if}
         </dl>
         <h4>Corners <span class="muted">(VTK order)</span></h4>
         <ol class="corners mono">
-          {#each details.corners as corner, i (i)}<li>{corner.map(fmt).join(', ')}</li>{/each}
+          {#each details.corners as corner, i (i)}<li>{corner.map(formatValue).join(', ')}</li>{/each}
         </ol>
         {#if details.faces}
           <h4>Face neighbors</h4>
@@ -147,7 +146,12 @@
     {:else if columns}
       <div class="table-wrap">
         <table class="cells">
-          <thead><tr><th>Id</th><th>Tree</th>{#if columns.level}<th>Level</th>{/if}<th>Shape</th><th>Rank</th><th>Volume</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Id</th><th>Tree</th>{#if columns.level}<th>Level</th>{/if}<th>Shape</th><th>Rank</th><th>Volume</th>
+              {#each columns.data as label (label)}<th>{label}</th>{/each}
+            </tr>
+          </thead>
           <tbody>
             {#each shown as cell (cell)}
               <tr onclick={() => objectId !== null && app.viewer?.focusCell(objectId, cell)}>
@@ -156,7 +160,8 @@
                 {#if columns.level}<td>{columns.level[cell]}</td>{/if}
                 <td>{SHAPE_LABELS[mesh!.cellTypes[cell]]}</td>
                 <td>{columns.rank[cell]}</td>
-                <td>{fmt(columns.volume?.[cell])}</td>
+                <td>{formatValue(columns.volume?.[cell])}</td>
+                {#each elementDataAt(mesh!, cell) as [label, value] (label)}<td>{value}</td>{/each}
               </tr>
             {/each}
           </tbody>

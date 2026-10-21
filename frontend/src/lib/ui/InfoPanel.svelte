@@ -1,7 +1,10 @@
 <script lang="ts">
-  import type { PipelineObject } from '../api/types';
+  import { Pencil, Plus, Trash2 } from '@lucide/svelte';
+  import type { ElementDataInfo, PipelineObject } from '../api/types';
   import { ECLASS_NAMES } from '../api/types';
   import { app } from '../state/app.svelte';
+  import { formatValue } from '../viewer/coloring';
+  import { tooltip } from './tooltip';
 
   let { object }: { object: PipelineObject } = $props();
   const info = $derived(object.info);
@@ -33,6 +36,18 @@
   }
   function fmtCoord(n: number) {
     return Math.abs(n) < 1e-12 ? '0' : n.toPrecision(4);
+  }
+
+  /** The range of a field of element data, or its number of components. */
+  function dataSummary(field: ElementDataInfo) {
+    if (field.components > 1) return `${field.components} components`;
+    const range = field.range[0];
+    return range ? `${formatValue(range[0])} – ${formatValue(range[1])}` : 'no finite values';
+  }
+
+  async function removeData(field: ElementDataInfo) {
+    const ok = await app.confirm({ title: `Remove ${field.name} from ${object.name}?`, message: '', action: 'Remove', danger: true });
+    if (ok) await app.removeElementData(object.id, field.name);
   }
 </script>
 
@@ -81,6 +96,24 @@
   </div>
 {/snippet}
 
+{#if object.kind === 'forest'}
+  <h4>
+    Element data
+    <button class="icon-btn" use:tooltip={{ label: 'Add element data' }} onclick={() => app.openDialog('elementData', { forest: object.id })}><Plus size={15} /></button>
+  </h4>
+  {#each info.element_data ?? [] as field (field.name)}
+    <div class="data-row">
+      <span class="data-name">{field.name}</span>
+      <span class="muted num">{dataSummary(field)}</span>
+      <button class="icon-btn" use:tooltip={{ label: `Edit ${field.name}` }} onclick={() => app.openDialog('elementData', { forest: object.id, name: field.name })}>
+        <Pencil size={15} />
+      </button>
+      <button class="icon-btn" use:tooltip={{ label: `Remove ${field.name}` }} onclick={() => removeData(field)}><Trash2 size={15} /></button>
+    </div>
+  {:else}
+    <p class="muted empty">None yet. Values on the elements, which follow them when the forest is adapted or partitioned.</p>
+  {/each}
+{/if}
 {#if object.kind === 'forest' && levels.length > 0}{@render bars('Elements per level', levels)}{/if}
 {#if shapes.length > 0}{@render bars(object.kind === 'forest' ? 'Elements per shape' : 'Trees per class', shapes)}{/if}
 {#if ranks.length > 1}
@@ -109,6 +142,25 @@
   }
   .note {
     font-weight: 400;
+  }
+  h4 {
+    align-items: center;
+  }
+  .data-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+  }
+  .data-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .empty {
+    margin: 0 0 4px;
+    font-size: var(--fs-sm);
   }
   .bars {
     display: grid;

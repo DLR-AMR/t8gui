@@ -8,6 +8,10 @@ export interface MeshField {
   label: string;
   kind: FieldKind;
   range: [number, number];
+  /** Values per cell; `values` holds them interleaved, cell by cell. */
+  components: number;
+  /** Element data the user created (named "data:<name>"), not a property of the mesh. */
+  elementData: boolean;
   values: ArrayLike<number>;
 }
 
@@ -28,6 +32,8 @@ export interface MeshPayload {
   /** Start of each cell in the connectivity; offsets[numCells] is the total length. */
   offsets: Uint32Array;
   fields: MeshField[];
+  /** Which version of the object's element data the payload holds. */
+  dataRevision: number;
 }
 
 /** Number of corners of each t8code shape (vertex, line, quad, triangle, hex, tet, prism, pyramid). */
@@ -43,6 +49,7 @@ interface ArrayDescriptor {
   kind?: FieldKind;
   label?: string;
   range?: [number, number];
+  element_data?: boolean;
 }
 
 const CONSTRUCTORS = {
@@ -92,6 +99,8 @@ export function decodePayload(buffer: ArrayBuffer): MeshPayload {
       label: descriptor.label ?? descriptor.name,
       kind: descriptor.kind ?? 'continuous',
       range: descriptor.range ?? [0, 0],
+      components: descriptor.components,
+      elementData: !!descriptor.element_data,
       values,
     });
   }
@@ -111,5 +120,6 @@ export function decodePayload(buffer: ArrayBuffer): MeshPayload {
     connectivity: geometry('connectivity') as Uint32Array,
     offsets,
     fields,
+    dataRevision: header.data_revision ?? 0,
   };
 }

@@ -45,10 +45,19 @@ export interface SessionStatus {
   t8code_version?: string;
   t8code_debug?: boolean;
   libraries?: Library[];
-  capabilities?: { vtk: boolean; occ: boolean; subelements: boolean };
+  capabilities?: Capabilities;
   hostname?: string;
   pids?: number[];
   max_elements?: number;
+}
+
+/** What the worker can do. */
+export interface Capabilities {
+  vtk: boolean;
+  occ: boolean;
+  subelements: boolean;
+  /** The interpreter for element data from Python functions, or why there is none. */
+  python?: { path?: string; version?: string; error?: string };
 }
 
 export interface CmeshInfo {
@@ -79,6 +88,19 @@ export interface ForestInfo {
   /** Subelement scheme only: t8code can resolve the hanging nodes of these element classes. */
   resolves_hanging_nodes?: boolean;
   conforming: boolean | null;
+  element_data: ElementDataInfo[];
+  /** Counts the changes of the element data (to reload the mesh). */
+  data_revision: number;
+}
+
+/** A field of element data of a forest. */
+export interface ElementDataInfo {
+  name: string;
+  components: number;
+  /** [min, max] of each component, null if it has no finite values. */
+  range: ([number, number] | null)[];
+  /** How it was created (the arguments of forest.add_data). */
+  generator: { kind: string; params: Record<string, unknown> };
 }
 
 export interface PipelineObject {
@@ -99,7 +121,7 @@ export interface Status {
 export interface ExampleParam {
   name: string;
   label: string;
-  type: 'int' | 'real' | 'bool' | 'eclass';
+  type: 'int' | 'real' | 'bool' | 'eclass' | 'text';
   default: number | boolean | string;
   min?: number;
   max?: number;
@@ -110,6 +132,14 @@ export interface ExampleSpec {
   id: string;
   label: string;
   group: string;
+  description: string;
+  params: ExampleParam[];
+}
+
+/** A kind of element data (see t8gui_element_data_catalog in the worker). Text parameters hold code. */
+export interface ElementDataKind {
+  id: string;
+  label: string;
   description: string;
   params: ExampleParam[];
 }
@@ -132,9 +162,10 @@ export interface Sources {
   p4est: { name: string; dim: number; description: string }[];
   /** Options of the examples, Gmsh files and p4est connectivities (t8code's other readers set up the cmesh themselves). */
   cmesh_options: CmeshOption[];
+  element_data: ElementDataKind[];
   schemes: string[];
   log_levels: string[];
-  capabilities: { vtk: boolean; occ: boolean; subelements: boolean };
+  capabilities: Capabilities;
 }
 
 export interface LogLine {

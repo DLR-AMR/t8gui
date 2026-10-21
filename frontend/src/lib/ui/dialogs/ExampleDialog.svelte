@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Modal from '../Modal.svelte';
   import CmeshOptions from '../CmeshOptions.svelte';
+  import ParamFields from '../ParamFields.svelte';
   import { app } from '../../state/app.svelte';
   import type { ExampleSpec } from '../../api/types';
 
@@ -72,27 +73,7 @@
       {:else if selected}
         <h3>{selected.label}</h3>
         <p class="muted">{selected.description}</p>
-        {#each selected.params as param (param.name)}
-          <label class="field">
-            <span>{param.label}</span>
-            {#if param.type === 'bool'}
-              <span><input type="checkbox" checked={!!values[param.name]} onchange={(e) => (values[param.name] = (e.target as HTMLInputElement).checked)} /></span>
-            {:else if param.type === 'eclass'}
-              <select value={values[param.name]} onchange={(e) => (values[param.name] = (e.target as HTMLSelectElement).value)}>
-                {#each param.choices ?? [] as choice (choice)}<option value={choice}>{choice}</option>{/each}
-              </select>
-            {:else}
-              <input
-                type="number"
-                min={param.min}
-                max={param.max}
-                step={param.type === 'int' ? 1 : 'any'}
-                value={values[param.name]}
-                onchange={(e) => (values[param.name] = Number((e.target as HTMLInputElement).value))}
-              />
-            {/if}
-          </label>
-        {/each}
+        <ParamFields params={selected.params} bind:values />
       {/if}
       <label class="field"><span>Name</span><input type="text" placeholder="automatic" bind:value={name} /></label>
       <CmeshOptions bind:values={cmeshOptions} />

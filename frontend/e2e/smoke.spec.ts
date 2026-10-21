@@ -51,6 +51,21 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('.selection .summary')).toContainText('elements');
 
+  // Element data: a Gaussian, then a Python function; the forest is colored by the new data.
+  await page.getByRole('tab', { name: 'Source' }).click();
+  await page.getByRole('button', { name: 'Element data…' }).click();
+  const dataDialog = page.getByRole('dialog', { name: /Element data/ });
+  await dataDialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.legend')).toContainText('Gaussian');
+  await page.getByRole('button', { name: 'Element data…' }).click();
+  await dataDialog.getByRole('combobox').first().selectOption('python');
+  await dataDialog.getByRole('button', { name: 'Next' }).click();
+  await dataDialog.locator('textarea').nth(1).fill('def element(data, coords, level, element_id, eclass):\n    return level\n');
+  await dataDialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dataDialog).toHaveCount(0);
+  await expect(page.locator('.legend')).toContainText('Custom');
+  await page.getByRole('tab', { name: 'Display' }).click();
+
   // Display settings: clip, space-filling curve, rank coloring, dark theme.
   await page.locator('label.field', { hasText: 'SFC curve' }).locator('input').check();
   await page.getByRole('checkbox', { name: /Clip/ }).check();

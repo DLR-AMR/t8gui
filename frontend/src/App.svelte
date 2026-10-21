@@ -19,6 +19,7 @@
   import ForestDialog from './lib/ui/dialogs/ForestDialog.svelte';
   import PartitionDialog from './lib/ui/dialogs/PartitionDialog.svelte';
   import AdaptDialog from './lib/ui/dialogs/AdaptDialog.svelte';
+  import ElementDataDialog from './lib/ui/dialogs/ElementDataDialog.svelte';
   import AboutDialog from './lib/ui/dialogs/AboutDialog.svelte';
   import ReportDialog from './lib/ui/dialogs/ReportDialog.svelte';
   import ConfirmDialog from './lib/ui/dialogs/ConfirmDialog.svelte';
@@ -166,6 +167,7 @@
 {#if app.dialog === 'forest'}<ForestDialog />{/if}
 {#if app.dialog === 'partition'}<PartitionDialog />{/if}
 {#if app.dialog === 'adapt'}<AdaptDialog />{/if}
+{#if app.dialog === 'elementData'}<ElementDataDialog />{/if}
 {#if app.dialog === 'about'}<AboutDialog />{/if}
 {#if app.dialog === 'report'}<ReportDialog />{/if}
 {#if app.dialog === 'confirm'}<ConfirmDialog />{/if}

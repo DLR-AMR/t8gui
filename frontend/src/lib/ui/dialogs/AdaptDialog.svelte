@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Modal from '../Modal.svelte';
+  import { DATA_CAN_NOT_FOLLOW, hasElementData } from '../objectActions';
   import { app } from '../../state/app.svelte';
 
   type Criterion = 'sphere' | 'plane' | 'level_below' | 'random' | 'refine_all' | 'coarsen_all' | 'selection';
@@ -47,6 +48,18 @@
   const resolvable = $derived(subelementScheme && !!forest?.info.resolves_hanging_nodes);
   // t8code can not resolve hanging nodes once elements were deleted.
   const deleting = $derived(criterion === 'selection' && selectionAction === 'remove');
+  // Element data follows only between parents and children (t8_forest_iterate_replace), one level at a time.
+  const data = $derived(hasElementData(forest));
+  const balanceAllowed = $derived(!data || !!forest?.info.balanced);
+  const switchedOff = $derived(
+    data
+      ? [
+          recursiveAllowed && !(geometric && coarsenElsewhere) ? 'refining repeatedly' : '',
+          balanceAllowed ? '' : 'balancing (the forest is not known to be balanced)',
+          resolvable ? 'resolving hanging nodes' : '',
+        ].filter(Boolean)
+      : [],
+  );
 
   async function apply() {
     let c: Record<string, unknown>;
@@ -72,9 +85,9 @@
       default:
         c = { type: 'selection', action: selectionAction, elements: app.selection.cells };
     }
-    const args: Record<string, unknown> = { forest: forestId, criterion: c, balance, partition };
-    if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !deleting;
-    const isRecursive = recursiveAllowed && recursive && !(geometric && coarsenElsewhere);
+    const args: Record<string, unknown> = { forest: forestId, criterion: c, balance: balance && balanceAllowed, partition };
+    if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !deleting && !data;
+    const isRecursive = recursiveAllowed && recursive && !(geometric && coarsenElsewhere) && !data;
     args.recursive = isRecursive;
     if (isRecursive || criterion === 'level_below') args.max_level = criterion === 'level_below' ? targetLevel : maxLevelInput;
     working = true;
@@ -138,28 +151,36 @@
 
   {#if recursiveAllowed && !(geometric && coarsenElsewhere)}
     {#if criterion !== 'level_below'}
-      <label class="field"><span>Recursive</span><span><input type="checkbox" bind:checked={recursive} /> refine repeatedly</span></label>
-      {#if recursive}
+      <label class="field"><span>Recursive</span><span><input type="checkbox" bind:checked={recursive} disabled={data} /> refine repeatedly</span></label>
+      {#if recursive && !data}
         <label class="field"><span>Max level</span><input type="number" min={maxLevel} max={maxLevel + 10} bind:value={maxLevelInput} /></label>
       {/if}
     {/if}
   {/if}
-  <label class="field"><span>Afterwards</span><span class="row"><label><input type="checkbox" bind:checked={balance} /> 2:1 balance</label><label><input type="checkbox" bind:checked={partition} disabled={(app.session?.np ?? 1) < 2} /> repartition</label></span></label>
+  <label class="field"><span>Afterwards</span><span class="row"><label><input type="checkbox" bind:checked={balance} disabled={!balanceAllowed} /> 2:1 balance</label><label><input type="checkbox" bind:checked={partition} disabled={(app.session?.np ?? 1) < 2} /> repartition</label></span></label>
   {#if resolvable}
     <label class="field">
       <span>Hanging nodes</span>
-      <span><input type="checkbox" bind:checked={resolve} disabled={deleting} /> resolve with subelements (conforming result)</span>
+      <span><input type="checkbox" bind:checked={resolve} disabled={deleting || data} /> resolve with subelements (conforming result)</span>
     </label>
   {:else if subelementScheme}
     <p class="muted small">t8code's subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles.</p>
   {/if}
-  {#if forest?.info.subelements}
+  {#if data && forest?.info.subelements}
+    <p class="muted small">{DATA_CAN_NOT_FOLLOW.subelements}; remove the element data to adapt this forest.</p>
+  {:else if data}
+    <p class="muted small">
+      The element data follows: refined elements keep the value of their parent, coarsened families get their mean.
+      {#if switchedOff.length > 0}t8code carries it only between parents and children, so {switchedOff.join(', ').replace(/, ([^,]*)$/, ' and $1')} {switchedOff.length === 1 ? 'is' : 'are'} off.{/if}
+    </p>
+  {/if}
+  {#if forest?.info.subelements && !data}
     <p class="muted small">The subelements are removed before adapting{resolvable && resolve && !deleting ? ' and built again afterwards' : ''}. Selected subelements stand for the element they belong to.</p>
   {/if}
 
   {#snippet footer()}
     <button class="btn" onclick={() => (app.dialog = null)}>Cancel</button>
-    <button class="btn primary" disabled={working || !forest} onclick={apply}>{working ? 'Adapting…' : 'Adapt'}</button>
+    <button class="btn primary" disabled={working || !forest || (data && !!forest?.info.subelements)} onclick={apply}>{working ? 'Adapting…' : 'Adapt'}</button>
   {/snippet}
 </Modal>
 

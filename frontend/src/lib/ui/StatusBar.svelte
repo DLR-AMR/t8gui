@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
-  import { SHAPE_LABELS, fieldValues } from '../viewer/coloring';
+  import { SHAPE_LABELS, elementDataAt, fieldValues } from '../viewer/coloring';
 
   const session = $derived(app.session);
   const visible = $derived(app.objects.filter((o) => app.visibility[o.id]));
@@ -18,6 +18,7 @@
       tree: fieldValues(m, 'tree_id')[h.cell],
       level: level ? level[h.cell] : null,
       shape: SHAPE_LABELS[m.cellTypes[h.cell]],
+      data: elementDataAt(m, h.cell),
     };
   });
   const modeLabel = $derived({ rotate: 'Rotate', pan: 'Pan', zoom: 'Zoom', select: 'Select' }[app.mode]);
@@ -45,7 +46,7 @@
   {#if app.selection.cells.length > 0}<span class="num">{app.selection.cells.length.toLocaleString()} selected</span>{/if}
   {#if hoverInfo}
     <span class="hover num">
-      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}
+      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}{#each hoverInfo.data as [label, value] (label)}{' '}· {label} {value}{/each}
     </span>
   {/if}
   <span class="spacer"></span>

@@ -2,7 +2,7 @@
 // shader reads by cell id; changing the coloring never touches the geometry. The alpha channel marks selected
 // cells.
 
-import type { MeshPayload } from '../api/payload';
+import type { MeshField, MeshPayload } from '../api/payload';
 import {
   CATEGORICAL,
   CATEGORY_NAMES,
@@ -18,6 +18,8 @@ export interface FieldOption {
   id: string;
   label: string;
   kind: 'solid' | 'categorical' | 'ordinal' | 'continuous' | 'distinct';
+  /** Listed under this heading (element data). */
+  group?: string;
 }
 
 export const SHAPE_LABELS = ['Vertex', 'Line', 'Quad', 'Triangle', 'Hex', 'Tet', 'Prism', 'Pyramid'];
@@ -36,7 +38,50 @@ export function fieldOptions(mesh: MeshPayload): FieldOption[] {
     options.push({ id: 'volume', label, kind: 'continuous' });
   }
   options.push({ id: 'distinct', label: mesh.kind === 'forest' ? 'Elements (neighbors differ)' : 'Trees (neighbors differ)', kind: 'distinct' });
+  return [...options, ...elementDataOptions(mesh)];
+}
+
+/** Names of the components of a vector field with up to three components. */
+const COMPONENT_NAMES = ['X', 'Y', 'Z'];
+
+/** Name of component \a c of a field with \a components components. */
+export function componentName(c: number, components: number): string {
+  return components <= 3 ? COMPONENT_NAMES[c] : String(c + 1);
+}
+
+/** Element data: a scalar field, or the magnitude and each component of a vector field. The magnitude has the id
+ * of the field, a component the id of the field followed by ":<component>". */
+function elementDataOptions(mesh: MeshPayload): FieldOption[] {
+  const options: FieldOption[] = [];
+  const group = 'Element data';
+  for (const f of mesh.fields) {
+    if (!f.elementData) continue;
+    if (f.components === 1) {
+      options.push({ id: f.name, label: f.label, kind: 'continuous', group });
+      continue;
+    }
+    options.push({ id: f.name, label: `${f.label} magnitude`, kind: 'continuous', group });
+    for (let c = 0; c < f.components; c++) {
+      options.push({ id: `${f.name}:${c}`, label: `${f.label} ${componentName(c, f.components)}`, kind: 'continuous', group });
+    }
+  }
   return options;
+}
+
+/** One component (or, for null, the magnitude) of each cell of a field with several components. */
+function componentValues(f: MeshField, component: number | null): Float64Array {
+  const m = f.components;
+  const out = new Float64Array(f.values.length / m);
+  for (let i = 0; i < out.length; i++) {
+    if (component !== null) {
+      out[i] = f.values[m * i + component];
+      continue;
+    }
+    let sum = 0;
+    for (let c = 0; c < m; c++) sum += f.values[m * i + c] ** 2;
+    out[i] = Math.sqrt(sum);
+  }
+  return out;
 }
 
 /** Values of a field per cell (numbers), plus the number of categories for categorical fields. */
@@ -60,9 +105,28 @@ export function fieldValues(mesh: MeshPayload, field: string): ArrayLike<number>
     }
     default: {
       const f = mesh.fields.find((x) => x.name === field);
-      return f ? f.values : new Float32Array(mesh.numCells);
+      if (f) return f.components === 1 ? f.values : componentValues(f, null);
+      const match = /^(.*):(\d+)$/.exec(field);
+      const vector = match ? mesh.fields.find((x) => x.name === match[1] && Number(match[2]) < x.components) : undefined;
+      return vector ? componentValues(vector, Number(match![2])) : new Float32Array(mesh.numCells);
     }
   }
+}
+
+/** A value for readouts: four significant digits, exponential notation for very large and very small values. */
+export function formatValue(v: number | undefined): string {
+  if (v === undefined) return '';
+  return Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : v.toPrecision(4);
+}
+
+/** The element data of one cell for readouts: [label, value], the components of a vector in parentheses. */
+export function elementDataAt(mesh: MeshPayload, cell: number): [string, string][] {
+  return mesh.fields
+    .filter((f) => f.elementData)
+    .map((f) => {
+      const values = Array.from({ length: f.components }, (_, c) => formatValue(f.values[f.components * cell + c]));
+      return [f.label, f.components === 1 ? values[0] : `(${values.join(', ')})`];
+    });
 }
 
 export function valueRange(values: ArrayLike<number>, mask?: Uint8Array): [number, number] {

@@ -9,7 +9,28 @@ import { defaultDisplay, type DisplaySettings } from '../viewer/display';
 import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
-export type DialogName = 'session' | 'crash' | 'open' | 'example' | 'p4est' | 'forest' | 'partition' | 'adapt' | 'about' | 'report' | 'confirm' | null;
+export type DialogName =
+  | 'session'
+  | 'crash'
+  | 'open'
+  | 'example'
+  | 'p4est'
+  | 'forest'
+  | 'partition'
+  | 'adapt'
+  | 'elementData'
+  | 'about'
+  | 'report'
+  | 'confirm'
+  | null;
+
+/** Commands that change an object instead of creating one. */
+const CHANGES_OBJECT = new Set(['object.rename', 'forest.add_data', 'forest.remove_data']);
+
+/** Does a coloring field show element data that \a object has (the field itself, or one of its components)? */
+function showsElementData(field: string, object: PipelineObject) {
+  return (object.info.element_data ?? []).some((f) => field === `data:${f.name}` || field.startsWith(`data:${f.name}:`));
+}
 
 /** A question for the themed confirmation dialog (see AppState.confirm). */
 export interface ConfirmRequest {
@@ -218,12 +239,20 @@ class AppState {
       } else {
         // The object with this id may have been recreated (replay): reload its mesh.
         const known = objects.find((o) => o.id === key);
-        if (known && this.meshes[key].numCells !== known.info.num_elements) void this.loadMesh(key);
+        const mesh = this.meshes[key];
+        if (known && (mesh.numCells !== known.info.num_elements || mesh.dataRevision !== (known.info.data_revision ?? 0))) {
+          void this.loadMesh(key);
+        }
       }
     }
     for (const object of objects) {
-      if (!(object.id in this.displays))
-        this.displays[object.id] = defaultDisplay(object.kind, (object.info.min_level ?? 0) !== (object.info.max_level ?? 0));
+      if (!(object.id in this.displays)) {
+        const display = defaultDisplay(object.kind, (object.info.min_level ?? 0) !== (object.info.max_level ?? 0));
+        // A forest that carries the element data its parent shows shows it too, so the change is easy to see.
+        const parent = this.displays[object.parent];
+        if (parent && showsElementData(parent.coloring.field, object)) display.coloring = $state.snapshot(parent.coloring);
+        this.displays[object.id] = display;
+      }
       if (!(object.id in this.visibility)) this.visibility[object.id] = false;
     }
     if (this.activeId !== null && !ids.has(this.activeId)) this.activeId = null;
@@ -262,12 +291,17 @@ class AppState {
 
   // ---- Commands ----------------------------------------------------------------------------------
 
-  /** Run a command; on success the new object becomes active and visible and its parent is hidden. */
-  async run<T = unknown>(cmd: string, args: Record<string, unknown>, options: { quiet?: boolean } = {}): Promise<T | null> {
+  /** Run a command; on success the new object becomes active and visible and its parent is hidden. An error is
+   * shown as a notice, unless \a quiet or handed to \a onError. */
+  async run<T = unknown>(
+    cmd: string,
+    args: Record<string, unknown>,
+    options: { quiet?: boolean; onError?: (message: string) => void } = {},
+  ): Promise<T | null> {
     try {
       const result = await api.command<T>(cmd, args);
       const created = result as unknown as PipelineObject;
-      if (created && typeof created === 'object' && 'id' in created && 'kind' in created && cmd !== 'object.rename') {
+      if (created && typeof created === 'object' && 'id' in created && 'kind' in created && !CHANGES_OBJECT.has(cmd)) {
         await this.refreshStatus();
         if (created.parent >= 0) this.visibility[created.parent] = false;
         this.show(created.id, true);
@@ -275,13 +309,35 @@ class AppState {
       }
       return result;
     } catch (error) {
-      if (!options.quiet) this.notify('error', error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (options.onError) options.onError(message);
+      else if (!options.quiet) this.notify('error', message);
       return null;
     }
   }
 
   async rename(id: number, name: string) {
     await this.run('object.rename', { id, name });
+  }
+
+  /** Create (or replace) element data on a forest and color the forest by it. */
+  async addElementData(forest: number, args: { name: string; kind: string; params: Record<string, unknown> }, onError: (message: string) => void) {
+    const result = await this.run<PipelineObject>('forest.add_data', { forest, ...args }, { onError });
+    if (!result) return null;
+    // The mesh with the new data is drawn with this coloring; until it arrives, the old mesh keeps its colors.
+    const display = this.displays[forest];
+    if (display) {
+      display.coloring.field = `data:${args.name}`;
+      display.coloring.range = null;
+      if (this.meshes[forest]?.dataRevision === result.info.data_revision) void this.viewer?.setDisplay(forest, $state.snapshot(display));
+    }
+    this.show(forest, true);
+    await this.refreshStatus();
+    return result;
+  }
+
+  async removeElementData(forest: number, name: string) {
+    if (await this.run('forest.remove_data', { forest, name })) await this.refreshStatus();
   }
 
   /** Write an object with t8code's VTK writer next to the server's working directory. */
@@ -374,6 +430,9 @@ class AppState {
       const mesh = await this.viewer.setMesh(id, buffer, display);
       if (mesh) {
         this.meshes = { ...this.meshes, [id]: mesh };
+        // The display may have changed while the mesh was built (e.g. to new element data).
+        const now = $state.snapshot(this.displays[id]);
+        if (now && JSON.stringify(now) !== JSON.stringify(display)) void this.viewer.setDisplay(id, now);
         this.viewer.setVisible(id, !!this.visibility[id]);
         if (fitAfter) {
           // Flat meshes are easiest to read from above.
