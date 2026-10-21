@@ -12,8 +12,9 @@ export interface DisplaySettings {
   shrink: number;
   edgeWidth: number;
   pointSize: number;
-  clip: { enabled: boolean; axis: 0 | 1 | 2; position: number; invert: boolean };
-  threshold: { enabled: boolean; field: string; min: number; max: number };
+  /** `seeThrough`: draw what is cut away translucent instead of not at all (missing in old settings: off). */
+  clip: { enabled: boolean; axis: 0 | 1 | 2; position: number; invert: boolean; seeThrough?: boolean };
+  threshold: { enabled: boolean; field: string; min: number; max: number; seeThrough?: boolean };
   /** Cells hidden by the user (hide/isolate selection). */
   hidden: number[];
   /** Draw the space-filling curve through the element centroids. */
@@ -29,8 +30,8 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     shrink: 1,
     edgeWidth: 1.2,
     pointSize: 6,
-    clip: { enabled: false, axis: 0, position: 0.5, invert: false },
-    threshold: { enabled: false, field: 'level', min: 0, max: 0 },
+    clip: { enabled: false, axis: 0, position: 0.5, invert: false, seeThrough: false },
+    threshold: { enabled: false, field: 'level', min: 0, max: 0, seeThrough: false },
     hidden: [],
     sfcCurve: false,
   };

@@ -147,6 +147,10 @@
       <span>Position</span>
       <span class="slider"><input type="range" min="0" max="1" step="0.01" value={display.clip.position} onchange={(e) => update((d) => (d.clip.position = numberValue(e)))} /><span class="num">{display.clip.position.toFixed(2)}</span></span>
     </label>
+    <label class="field">
+      <span>Cut part</span>
+      <span><input type="checkbox" checked={!!display.clip.seeThrough} onchange={(e) => update((d) => (d.clip.seeThrough = e.currentTarget.checked))} /> see-through</span>
+    </label>
   </Section>
 
   <Section id="threshold" title="Threshold" enabled={display.threshold.enabled} onenable={enableThreshold}>
@@ -163,6 +167,10 @@
         <span class="muted">to</span>
         <input type="number" value={display.threshold.max} onchange={(e) => update((d) => (d.threshold.max = numberValue(e)))} />
       </span>
+    </label>
+    <label class="field">
+      <span>Cut part</span>
+      <span><input type="checkbox" checked={!!display.threshold.seeThrough} onchange={(e) => update((d) => (d.threshold.seeThrough = e.currentTarget.checked))} /> see-through</span>
     </label>
   </Section>
 {/if}
