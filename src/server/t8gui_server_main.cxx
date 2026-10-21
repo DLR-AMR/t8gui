@@ -73,7 +73,6 @@ usage ()
     "  --port <n>             port (default 8080; the next free port is used if it is taken)\n"
     "  --strict-port          fail instead of trying the next port\n"
     "  --np <n>               start t8code with n processes right away instead of asking in the browser\n"
-    "  --max-np <n>           largest number of processes the browser may request (default: number of cores)\n"
     "  --mpi-launcher <cmd>   launcher template, {np} is replaced, e.g. \"srun -n {np}\"; \"none\" runs the worker\n"
     "                         directly (one process); default: mpiexec of the MPI t8gui was built with\n"
     "  --worker <path>        t8gui-worker executable\n"
@@ -178,10 +177,8 @@ int
 main (int argc, char **argv)
 {
   t8gui_server_config config;
-  config.max_np = std::max (1, static_cast<int> (std::thread::hardware_concurrency ()));
   bool no_token = false;
   std::string url_host;
-  bool max_np_given = false;
   std::string launcher_option;
 
   for (int i = 1; i < argc; ++i) {
@@ -208,10 +205,6 @@ main (int argc, char **argv)
     }
     else if (arg == "--np") {
       config.np = std::atoi (value ().c_str ());
-    }
-    else if (arg == "--max-np") {
-      config.max_np = std::max (1, std::atoi (value ().c_str ()));
-      max_np_given = true;
     }
     else if (arg == "--mpi-launcher") {
       launcher_option = value ();
@@ -284,17 +277,12 @@ main (int argc, char **argv)
   }
   std::vector<std::string> launcher_words;
   bool local_ranks = launcher_option.empty ();
-  if (config.launcher == "none") {
-    if (!max_np_given || config.max_np > 1) {
-      config.max_np = 1;
-    }
-  }
-  else {
+  if (config.launcher != "none") {
     launcher_words = t8gui_split_command (config.launcher);
   }
-  if (config.np > config.max_np) {
-    std::fprintf (stderr, "t8gui: --np %d exceeds the maximum of %d processes (see --max-np)\n", config.np,
-                  config.max_np);
+  std::string np_error;
+  if (config.np != 0 && !t8gui_check_np (config, config.np, np_error)) {
+    std::fprintf (stderr, "t8gui: --np: %s\n", np_error.c_str ());
     return EXIT_FAILURE;
   }
 

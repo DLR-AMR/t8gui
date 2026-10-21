@@ -167,7 +167,7 @@ def main():
     reports = tempfile.mkdtemp(prefix="t8gui-test-reports-")
     server = subprocess.Popen(
         [args.server, "--port", str(port), "--strict-port", "--token", TOKEN, "--worker", args.worker,
-         "--max-np", "4", "--report-dir", reports],
+         "--report-dir", reports],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     client = Client(f"http://127.0.0.1:{port}")
     rank_pids = []
@@ -184,6 +184,10 @@ def main():
         second = [args.server, "--port", str(port), "--token", TOKEN, "--worker", args.worker]
         strict = subprocess.run(second + ["--strict-port"], capture_output=True, text=True, timeout=30)
         check(strict.returncode != 0 and "cannot listen" in strict.stderr, "--strict-port fails on a taken port")
+        single = subprocess.run(second + ["--mpi-launcher", "none", "--np", "2"], capture_output=True, text=True,
+                                timeout=30)
+        check(single.returncode != 0 and "runs on one process" in single.stderr,
+              "without an MPI launcher, --np 2 is refused")
         fallback = subprocess.Popen(second, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             banner = next((line for line in fallback.stdout if "Open in your browser" in line), "")
@@ -195,8 +199,8 @@ def main():
         _, reply = client.json("POST", "/api/session/start", {"np": 2})
         check(reply["ok"] and reply["result"]["session"]["state"] == "running", "worker starts on 2 processes")
         check(bool(reply["result"]["session"]["t8code_version"]), "worker reports its t8code version")
-        _, reply = client.json("POST", "/api/session/start", {"np": 99})
-        check(not reply["ok"], "too many processes are refused")
+        _, reply = client.json("POST", "/api/session/start", {"np": 0})
+        check(not reply["ok"] and "at least 1" in reply["error"], "0 processes are refused")
 
         _, sources = client.json("GET", "/api/sources")
         check(len(sources["result"]["examples"]) == 33, "example catalog is available")

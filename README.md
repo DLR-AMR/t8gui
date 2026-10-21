@@ -92,7 +92,6 @@ cmake --install build --prefix ~/.local     # optional
 
 **Useful options** (all in `t8gui --help`):
 - `--np N` starts t8code right away.
-- `--max-np N` limits the number of processes.
 - `--mpi-launcher "srun -n {np}"` uses another launcher.
 - `--max-elements N` caps uniform refinements.
 - `--host 0.0.0.0` listens on all interfaces. The token is always required.

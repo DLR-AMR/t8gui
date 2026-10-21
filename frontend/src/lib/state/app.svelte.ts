@@ -584,7 +584,8 @@ class AppState {
   }
 
   lastNp(): number {
-    return load('t8gui.np', Math.min(4, this.status?.server.max_np ?? 1));
+    const server = this.status?.server;
+    return load('t8gui.np', server?.launcher === 'none' ? 1 : Math.min(4, server?.cores ?? 1));
   }
 
   openDialog(name: DialogName, context: Record<string, unknown> = {}) {

@@ -43,8 +43,7 @@ struct t8gui_server_config
   std::string host = "127.0.0.1";
   int port = 8080;
   bool strict_port = false;
-  int np = 0; /**< Start the worker right away with this many processes (0: ask in the browser). */
-  int max_np = 1;
+  int np = 0;             /**< Start the worker right away with this many processes (0: ask in the browser). */
   std::string launcher;   /**< Launcher template; "{np}" is replaced. "none": run the worker directly. */
   std::string mpi_flavor; /**< Description of the detected MPI launcher. */
   std::string worker;
@@ -79,6 +78,12 @@ struct t8gui_app
   nlohmann::json
   status ();
 };
+
+/** Check that the worker can be started on \a np processes. There is no upper limit: Open MPI is started with
+ * --oversubscribe, MPICH oversubscribes by itself, and idle ranks sleep. The browser asks before it starts more
+ * processes than there are cores. */
+bool
+t8gui_check_np (const t8gui_server_config &config, int np, std::string &error);
 
 /** Register all HTTP routes and the authentication filter. */
 void

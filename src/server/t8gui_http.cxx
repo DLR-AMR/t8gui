@@ -206,6 +206,20 @@ prepare_command (t8gui_app &app, json &request, std::string &error)
 
 }  // namespace
 
+bool
+t8gui_check_np (const t8gui_server_config &config, int np, std::string &error)
+{
+  if (np < 1) {
+    error = "the number of processes must be at least 1";
+    return false;
+  }
+  if (np > 1 && config.launcher == "none") {
+    error = "without an MPI launcher (--mpi-launcher none), t8code runs on one process";
+    return false;
+  }
+  return true;
+}
+
 void
 t8gui_app::refresh_objects ()
 {
@@ -230,7 +244,6 @@ t8gui_app::status ()
              { { "version", T8GUI_VERSION },
                { "hostname", hostname },
                { "cores", cores },
-               { "max_np", config.max_np },
                { "launcher", config.launcher },
                { "mpi", config.mpi_flavor },
                { "locations", files->locations () },
@@ -329,8 +342,7 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
   });
 
   const auto start_worker = [&app] (int np, bool replay, std::string &error) {
-    if (np < 1 || np > app.config.max_np) {
-      error = "the number of processes must be between 1 and " + std::to_string (app.config.max_np);
+    if (!t8gui_check_np (app.config, np, error)) {
       return false;
     }
     app.session->stop ();

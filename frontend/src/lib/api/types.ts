@@ -14,7 +14,7 @@ export interface ServerInfo {
   version: string;
   hostname: string;
   cores: number;
-  max_np: number;
+  /** "none": the worker runs directly, on one process. */
   launcher: string;
   mpi: string;
   /** Starting points of the file browser (see t8gui_files::locations). */

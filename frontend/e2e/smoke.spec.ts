@@ -12,6 +12,15 @@ test('session, pipeline, selection and display', async ({ page }) => {
   // The session dialog asks for the number of processes.
   const dialog = page.getByRole('dialog', { name: 't8code session' });
   await expect(dialog).toBeVisible();
+  // More processes than cores are possible, but asked about in case of a typo.
+  const cores: number = (await (await page.request.get('/api/status')).json()).result.server.cores;
+  await dialog.getByRole('spinbutton', { name: 'Number of processes' }).fill(String(cores + 1));
+  await dialog.getByRole('button', { name: `Start on ${cores + 1} processes` }).click();
+  const typo = page.getByRole('dialog', { name: `Start t8code on ${cores + 1} processes?` });
+  await expect(typo).toContainText(`${cores} cores`);
+  await typo.getByRole('button', { name: 'Cancel' }).click();
+  await expect(typo).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '2', exact: true }).click();
   await dialog.getByRole('button', { name: /Start on 2/ }).click();
   await expect(page.locator('footer.status')).toContainText('2 ranks');
