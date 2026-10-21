@@ -26,14 +26,12 @@
 
   const shown = $derived(cells.slice(0, 1000));
 
-  async function adapt(action: 'refine' | 'coarsen' | 'remove') {
+  async function adapt(action: 'refine' | 'coarsen') {
     if (objectId === null) return;
     const result = await app.run('forest.adapt', {
       forest: objectId,
       criterion: { type: 'selection', action, elements: cells },
       balance: false,
-      // Refining and coarsening keep a subelement forest conforming; t8code can not do that after deleting.
-      ...(action === 'remove' ? { resolve_hanging_nodes: false } : {}),
     });
     if (result) app.clearSelection();
   }
@@ -83,7 +81,6 @@
       {#if isForest}
         <button class="btn primary" onclick={() => adapt('refine')} use:tooltip={{ label: 'New forest with the selected elements refined once' }}>Refine</button>
         <button class="btn" onclick={() => adapt('coarsen')} use:tooltip={{ label: 'Coarsen families whose members are all selected' }}>Coarsen</button>
-        <button class="btn danger" onclick={() => adapt('remove')} use:tooltip={{ label: 'New forest without the selected elements' }}>Delete</button>
       {/if}
       <button class="btn" onclick={() => hideSelection(false)}>Hide</button>
       <button class="btn" onclick={() => hideSelection(true)}>Isolate</button>

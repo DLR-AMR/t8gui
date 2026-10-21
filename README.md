@@ -28,7 +28,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Repartition of a cmesh: evenly by t8code, or with the first tree of each process chosen by hand. Ranges chosen by hand fit only the number of processes they were made for, so a replay on another number stops there.
 - **Forests:**
   - Uniform refinement with the default, standalone or subelement scheme.
-  - Adaptation by sphere, plane, level, random or the selected elements (refine, coarsen or delete).
+  - Adaptation by sphere, plane, level, random or the selected elements (refine or coarsen).
   - Partition and 2:1 balance.
   - Hanging-node removal with subelements.
 - **Element data:**
@@ -54,7 +54,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
 - **Selection:**
   - Click, add or toggle single elements, or drag a box.
   - Per-element details: corners, volume, linear id and face neighbors (including ghosts).
-  - Actions on the selection: refine, coarsen, delete, hide and isolate.
+  - Actions on the selection: refine, coarsen, hide and isolate.
 - **MPI:**
   - Pick the number of processes at start; you can restart with a different number at any time.
   - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition. Only a cmesh partition with hand-chosen ranges needs the same number of processes.

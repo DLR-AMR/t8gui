@@ -68,6 +68,5 @@
   {"id": 67, "cmd": "forest.remove_data", "args": {"forest": 29, "name": "x"}},
   {"id": 68, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "selection", "action": "refine", "elements": [0]}, "balance": true}},
   {"id": 69, "cmd": "object.mesh", "args": {"id": 31}},
-  {"id": 70, "cmd": "forest.add_data", "args": {"forest": 29, "name": "g", "kind": "gaussian", "params": {"center_z": 0}}},
-  {"id": 71, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "selection", "action": "remove", "elements": [0, 1]}, "ghost": false}}
+  {"id": 70, "cmd": "forest.add_data", "args": {"forest": 29, "name": "g", "kind": "gaussian", "params": {"center_z": 0}}}
 ]

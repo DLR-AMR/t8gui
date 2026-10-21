@@ -41,7 +41,7 @@ enum class criterion_type { selection, sphere, plane, level_below, random, all }
 struct adapt_data
 {
   criterion_type type = criterion_type::all;
-  int action = 1;                    /**< 1 refine, -1 coarsen, -2 remove (selection and all). */
+  int action = 1;                    /**< 1 refine, -1 coarsen (selection and all). */
   std::vector<t8_gloidx_t> elements; /**< Sorted global ids (selection). */
   double center[3] = { 0, 0, 0 };    /**< Sphere center. */
   double radius = 0;                 /**< Sphere radius. */
@@ -160,9 +160,6 @@ adapt_callback (t8_forest_t forest, t8_forest_t forest_from, t8_locidx_t which_t
     }
     if (data.action == 1) {
       return may_refine ? 1 : 0;
-    }
-    if (data.action == -2) {
-      return -2;
     }
     /* Coarsen only if the whole family is selected. */
     if (!is_family || level == 0) {
@@ -323,8 +320,8 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
   bool coarsens = false;
   if (type == "selection") {
     const std::string action = criterion.value ("action", "refine");
-    if (action != "refine" && action != "coarsen" && action != "remove") {
-      error = "selection action must be refine, coarsen or remove";
+    if (action != "refine" && action != "coarsen") {
+      error = "selection action must be refine or coarsen";
       return false;
     }
     if (!criterion.contains ("elements") || !criterion["elements"].is_array ()) {
@@ -443,10 +440,6 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
               : "hanging nodes can only be resolved in forests built with the subelement scheme";
     return false;
   }
-  if (resolve && normalized.value ("action", "") == "remove") {
-    error = "deleting elements can not be combined with resolving hanging nodes";
-    return false;
-  }
   args["criterion"] = normalized;
   args["recursive"] = recursive;
   args["max_level"] = max_level;
@@ -469,7 +462,7 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   if (type == "selection") {
     data.type = criterion_type::selection;
     const std::string action = criterion.at ("action").get<std::string> ();
-    data.action = action == "refine" ? 1 : (action == "coarsen" ? -1 : -2);
+    data.action = action == "refine" ? 1 : -1;
     data.elements = criterion.at ("elements").get<std::vector<t8_gloidx_t>> ();
   }
   else if (type == "sphere") {

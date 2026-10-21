@@ -29,7 +29,7 @@
   let targetLevel = $state((app.object((app.dialogContext.forest as number) ?? -1)?.info.max_level ?? 0) + 1);
   let probability = $state(0.3);
   let seed = $state(1);
-  let selectionAction = $state<'refine' | 'coarsen' | 'remove'>('refine');
+  let selectionAction = $state<'refine' | 'coarsen'>('refine');
   let recursive = $state(true);
   let coarsenElsewhere = $state(false);
   let maxLevelInput = $state((app.object((app.dialogContext.forest as number) ?? -1)?.info.max_level ?? 0) + 3);
@@ -46,8 +46,6 @@
   const recursiveAllowed = $derived(geometric || criterion === 'level_below');
   const subelementScheme = $derived(forest?.info.scheme === 'subelement');
   const resolvable = $derived(subelementScheme && !!forest?.info.resolves_hanging_nodes);
-  // t8code can not resolve hanging nodes once elements were deleted.
-  const deleting = $derived(criterion === 'selection' && selectionAction === 'remove');
   // Element data follows only between parents and children (t8_forest_iterate_replace), one level at a time.
   const data = $derived(hasElementData(forest));
   const balanceAllowed = $derived(!data || !!forest?.info.balanced);
@@ -86,7 +84,7 @@
         c = { type: 'selection', action: selectionAction, elements: app.selection.cells };
     }
     const args: Record<string, unknown> = { forest: forestId, criterion: c, balance: balance && balanceAllowed, partition };
-    if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !deleting && !data;
+    if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !data;
     const isRecursive = recursiveAllowed && recursive && !(geometric && coarsenElsewhere) && !data;
     args.recursive = isRecursive;
     if (isRecursive || criterion === 'level_below') args.max_level = criterion === 'level_below' ? targetLevel : maxLevelInput;
@@ -144,7 +142,6 @@
       <select bind:value={selectionAction}>
         <option value="refine">Refine once</option>
         <option value="coarsen">Coarsen (complete families only)</option>
-        <option value="remove">Remove the elements</option>
       </select>
     </label>
   {/if}
@@ -161,7 +158,7 @@
   {#if resolvable}
     <label class="field">
       <span>Hanging nodes</span>
-      <span><input type="checkbox" bind:checked={resolve} disabled={deleting || data} /> resolve with subelements (conforming result)</span>
+      <span><input type="checkbox" bind:checked={resolve} disabled={data} /> resolve with subelements (conforming result)</span>
     </label>
   {:else if subelementScheme}
     <p class="muted small">t8code's subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles.</p>
@@ -175,7 +172,7 @@
     </p>
   {/if}
   {#if forest?.info.subelements && !data}
-    <p class="muted small">The subelements are removed before adapting{resolvable && resolve && !deleting ? ' and built again afterwards' : ''}. Selected subelements stand for the element they belong to.</p>
+    <p class="muted small">The subelements are removed before adapting{resolvable && resolve ? ' and built again afterwards' : ''}. Selected subelements stand for the element they belong to.</p>
   {/if}
 
   {#snippet footer()}

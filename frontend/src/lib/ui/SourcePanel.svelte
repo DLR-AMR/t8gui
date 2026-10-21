@@ -27,7 +27,8 @@
     <dd><button class="link" onclick={() => app.setActive(parent.id)}>{parent.name}</button></dd>
   {/if}
   {#each args as [key, v] (key)}
-    <dt>{key}</dt>
+    <!-- Spaces let long argument names wrap within the label column. -->
+    <dt>{key.replaceAll('_', ' ')}</dt>
     <dd class="mono">{value(v)}</dd>
   {/each}
   {#each options as [key, v] (key)}
@@ -52,6 +53,7 @@
   }
   dt {
     color: var(--text-2);
+    overflow-wrap: anywhere;
   }
   dd {
     margin: 0;

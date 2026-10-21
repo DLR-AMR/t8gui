@@ -126,10 +126,6 @@ replace_callback (t8_forest_t forest_old, t8_forest_t forest_new, t8_locidx_t wh
                   const t8_scheme_c *, const int refine, const int num_outgoing, const t8_locidx_t first_outgoing,
                   const int num_incoming, const t8_locidx_t first_incoming)
 {
-  /* A removed element has no successor (first_incoming is -1). */
-  if (refine == -2) {
-    return;
-  }
   const replace_context &context = *static_cast<const replace_context *> (t8_forest_get_user_data (forest_new));
   /* The indices are local to the tree. */
   const size_t old_index
