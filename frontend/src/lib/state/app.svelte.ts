@@ -202,6 +202,8 @@ class AppState {
   async refreshStatus() {
     try {
       this.status = await api.status();
+      // The worker may have started while the event stream was not connected yet.
+      if (this.running && !this.sources) await this.loadSources();
       this.onObjects(this.objects);
     } catch {
       /* reported by the request itself */
