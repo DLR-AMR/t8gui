@@ -7,7 +7,6 @@
 
   function answer(ok: boolean) {
     app.confirmation = null;
-    app.dialog = null;
     request?.resolve(ok);
   }
 </script>

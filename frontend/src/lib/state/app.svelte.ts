@@ -21,7 +21,6 @@ export type DialogName =
   | 'elementData'
   | 'about'
   | 'report'
-  | 'confirm'
   | null;
 
 /** Commands that change an object instead of creating one. */
@@ -593,11 +592,10 @@ class AppState {
     this.dialog = name;
   }
 
-  /** Ask in a dialog; resolves to true if the user agrees. */
+  /** Ask in a dialog, over the dialog that may be open; resolves to true if the user agrees. */
   confirm(request: Omit<ConfirmRequest, 'resolve'>): Promise<boolean> {
     return new Promise((resolve) => {
       this.confirmation = { ...request, resolve };
-      this.dialog = 'confirm';
     });
   }
 

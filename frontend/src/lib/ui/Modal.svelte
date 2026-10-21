@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** The open dialogs, the topmost last. Only that one takes the keyboard: a question can open over a dialog. */
+  const open: object[] = [];
+</script>
+
 <script lang="ts">
   import { X } from '@lucide/svelte';
   import { onMount, type Snippet } from 'svelte';
@@ -15,6 +20,8 @@
   let box: HTMLDivElement;
   /** Focus goes back here when the dialog closes (read before the dialog's own fields take focus). */
   const opener = document.activeElement as HTMLElement | null;
+  /** This dialog in `open`. */
+  const self = {};
 
   /** What can take focus in the dialog, in order. */
   function focusable() {
@@ -22,17 +29,20 @@
   }
 
   onMount(() => {
+    open.push(self);
     // Start in the first field, else on the first button of the footer (Cancel, never a destructive action).
     if (!box.contains(document.activeElement)) {
       const items = focusable();
       (items.find((e) => e.closest('.body') && e.matches('input, select, textarea')) ?? items.find((e) => e.closest('footer')) ?? items[0])?.focus();
     }
     return () => {
+      open.splice(open.indexOf(self), 1);
       if (opener?.isConnected) opener.focus();
     };
   });
 
   function keydown(event: KeyboardEvent) {
+    if (open.at(-1) !== self) return;
     if (event.key === 'Escape' && onclose) {
       event.stopPropagation();
       onclose();

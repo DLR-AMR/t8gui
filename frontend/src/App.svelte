@@ -170,7 +170,8 @@
 {#if app.dialog === 'elementData'}<ElementDataDialog />{/if}
 {#if app.dialog === 'about'}<AboutDialog />{/if}
 {#if app.dialog === 'report'}<ReportDialog />{/if}
-{#if app.dialog === 'confirm'}<ConfirmDialog />{/if}
+<!-- After the dialogs: a question can come up over one of them. -->
+{#if app.confirmation}<ConfirmDialog />{/if}
 {#if app.authRequired}<AuthOverlay />{/if}
 <Notices />
 

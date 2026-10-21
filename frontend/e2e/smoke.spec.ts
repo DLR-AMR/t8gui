@@ -60,6 +60,20 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await expect(page.locator('.legend')).toContainText('Gaussian');
   await page.getByRole('button', { name: 'Element data…' }).click();
   await dataDialog.getByRole('combobox').first().selectOption('python');
+  await dataDialog.getByRole('button', { name: 'Next' }).click();
+  // An example replaces code of the user's own only after asking (and sets the components it returns); the dialog
+  // stays open, and Escape closes only the question.
+  const example = dataDialog.getByRole('combobox', { name: 'Example' });
+  const question = page.getByRole('dialog', { name: /Replace your last input/ });
+  await dataDialog.locator('textarea').nth(1).fill('# mine\n');
+  await example.selectOption({ label: 'Empty functions' });
+  await question.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(dataDialog.locator('textarea').nth(1)).toHaveValue('# mine\n');
+  await example.selectOption({ label: 'Empty functions' });
+  await question.getByRole('button', { name: 'Replace' }).click();
+  await expect(dataDialog.locator('textarea').nth(1)).toHaveValue(/def element_callback/);
+  await dataDialog.getByRole('button', { name: 'Back' }).click();
   await dataDialog.getByRole('spinbutton', { name: 'Components' }).fill('2');
   await dataDialog.getByRole('button', { name: 'Next' }).click();
   await dataDialog.locator('textarea').nth(1).fill('def element_callback(data, coords, level, element_id, eclass):\n    return level, coords[0]\n');

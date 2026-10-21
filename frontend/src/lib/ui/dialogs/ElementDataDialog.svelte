@@ -89,11 +89,11 @@
     }
   });
 
-  /** Replace the code with the example chosen in \a select, after asking if the user wrote code of their own. */
+  /** Replace the code with the example chosen in \a select, after asking if it is the user's own input. */
   async function useExample(select: HTMLSelectElement) {
     const chosen = kind?.examples?.[Number(select.value)];
     if (!chosen) return;
-    if (example < 0 && !(await app.confirm({ title: `Replace your code with “${chosen.label}”?`, message: '', action: 'Replace' }))) {
+    if (example < 0 && !(await app.confirm({ title: `Replace your last input with “${chosen.label}”?`, message: '', action: 'Replace' }))) {
       select.value = String(example);
       return;
     }
@@ -168,7 +168,7 @@
       <label class="field example">
         <span>Example</span>
         <select value={String(example)} onchange={(e) => useExample(e.currentTarget)}>
-          {#if example < 0}<option value="-1" disabled>Your code</option>{/if}
+          {#if example < 0}<option value="-1" disabled>Your last input</option>{/if}
           {#each kind.examples as e, i (e.label)}<option value={String(i)}>{e.label}</option>{/each}
         </select>
       </label>
