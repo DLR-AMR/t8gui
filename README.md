@@ -57,7 +57,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Actions on the selection: refine, coarsen, hide and isolate.
 - **MPI:**
   - Pick the number of processes at start; you can restart with a different number at any time.
-  - The view of one process (Display panel): only its elements and, faded, its ghost elements, with the element data t8code exchanged to the ghosts.
+  - The view of one process (Display panel): only its elements and, see-through, its ghost elements, with the element data t8code exchanged to the ghosts.
   - The pipeline is replayed exactly, because element ids follow the space-filling curve and don't depend on the partition. Only a cmesh partition with hand-chosen ranges needs the same number of processes.
   - A crashed worker (a t8code abort, a segmentation fault or an uncaught exception) does not take the GUI down. A popup shows what t8code printed before the crash and the path of the crash report, and restarts the worker.
   - Every crash leaves a crash report: the log of all ranks with a backtrace, the pipeline, the command that crashed and a script that reproduces it (see [Crash reports](#crash-reports)). For a problem that did not crash, such as a mesh that looks wrong, the bug button in the toolbar writes such a report on request.
