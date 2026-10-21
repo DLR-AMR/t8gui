@@ -3,6 +3,7 @@ import { buildSurface, buildTopology, buildWireframe, type MeshGeometry } from '
 import { distinctColoring, elementDataAt, fieldOptions, fieldValues, legendTicks } from './coloring';
 import { HARD_CONFLICTS } from './colormaps';
 import { decodePayload } from '../api/payload';
+import { highlightPython } from '../ui/python';
 
 /** Two unit hexes side by side along x (VTK corner order), sharing the face x = 1. */
 function twoHexes(): MeshGeometry {
@@ -172,6 +173,17 @@ describe('element data', () => {
     expect(Array.from(fieldValues(mesh, 'data:v'))).toEqual([5, 2]);
     expect(Array.from(fieldValues(mesh, 'data:v:1'))).toEqual([4, 0]);
     expect(elementDataAt(mesh, 1)).toEqual([['v', '(0.000, 0.000, 2.000)']]);
+  });
+});
+
+describe('highlightPython', () => {
+  it('colors keywords, names, strings, numbers and comments and escapes the rest', () => {
+    expect(highlightPython('def f(x):  # a < b\n    """doc"""\n    return len(x) + 1.5')).toBe(
+      '<span class="keyword">def</span> <span class="function">f</span>(x):  <span class="comment"># a &lt; b</span>\n' +
+        '    <span class="string">"""doc"""</span>\n' +
+        '    <span class="keyword">return</span> <span class="builtin">len</span>(x) + <span class="number">1.5</span>',
+    );
+    expect(highlightPython("s = 'open")).toBe('s = <span class="string">\'open</span>');
   });
 });
 

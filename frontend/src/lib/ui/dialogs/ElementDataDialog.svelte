@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import type { Action } from 'svelte/action';
+  import CodeField from '../CodeField.svelte';
   import Modal from '../Modal.svelte';
   import ParamFields from '../ParamFields.svelte';
   import { app, load, save } from '../../state/app.svelte';
@@ -74,7 +74,13 @@
   async function showPage(next: 'kind' | 'code') {
     page = next;
     await tick();
-    (next === 'code' ? setupField : kindSelect)?.focus();
+    if (next === 'kind') kindSelect?.focus();
+    else if (setupField) {
+      // Start at the top of the code, not with the caret at its end.
+      setupField.focus({ preventScroll: true });
+      setupField.setSelectionRange(0, 0);
+      setupField.scrollTop = 0;
+    }
   }
 
   async function create() {
@@ -87,40 +93,6 @@
     creating = false;
     if (result) app.dialog = null;
   }
-
-  /** Keys of a code field: Tab indents and Enter keeps the indentation (one step more after a colon). As in code
-   * editors, Escape and then Tab leaves the field; a second Escape closes the dialog. */
-  const codeKeys: Action<HTMLTextAreaElement> = (field) => {
-    let leaving = false;
-    const insert = (text: string) => {
-      // insertText keeps the browser's undo history; setRangeText is the fallback.
-      if (!document.execCommand('insertText', false, text)) {
-        field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end');
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    };
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (!leaving) event.stopPropagation();
-        leaving = true;
-        return;
-      }
-      const wasLeaving = leaving;
-      leaving = false;
-      if (event.key === 'Tab' && !event.shiftKey && !wasLeaving) {
-        event.preventDefault();
-        event.stopPropagation();
-        insert('    ');
-      } else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        const before = field.value.slice(0, field.selectionStart);
-        const line = before.slice(before.lastIndexOf('\n') + 1);
-        event.preventDefault();
-        insert('\n' + /^ */.exec(line)![0] + (line.trimEnd().endsWith(':') ? '    ' : ''));
-      }
-    };
-    field.addEventListener('keydown', keydown);
-    return { destroy: () => field.removeEventListener('keydown', keydown) };
-  };
 </script>
 
 <Modal title="Element data of {forest?.name ?? 'the forest'}" width={page === 'code' ? '760px' : '520px'} onclose={() => (app.dialog = null)}>
@@ -153,32 +125,11 @@
   {:else}
     <label class="code">
       <span>Setup <span class="muted">· runs once on every process</span></span>
-      <textarea
-        bind:this={setupField}
-        class="mono"
-        rows="7"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        wrap="off"
-        value={String(values.setup ?? '')}
-        oninput={(e) => (values.setup = e.currentTarget.value)}
-        use:codeKeys
-      ></textarea>
+      <CodeField rows={10} bind:field={setupField} bind:value={() => String(values.setup ?? ''), (code) => (values.setup = code)} />
     </label>
     <label class="code">
       <span>Element <span class="muted">· called for every element, returns its {Number(values.components) === 1 ? 'value' : `${values.components} values`}</span></span>
-      <textarea
-        class="mono"
-        rows="12"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        wrap="off"
-        value={String(values.element ?? '')}
-        oninput={(e) => (values.element = e.currentTarget.value)}
-        use:codeKeys
-      ></textarea>
+      <CodeField rows={16} bind:value={() => String(values.element ?? ''), (code) => (values.element = code)} />
     </label>
     <p class="muted note">
       Tab indents; Esc, then Tab moves on. print() writes to the log. Python {python?.version} · <span class="mono">{python?.path}</span>
@@ -226,18 +177,5 @@
     display: grid;
     gap: 4px;
     margin-bottom: 10px;
-  }
-  textarea {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 6px 8px;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius);
-    background: var(--panel);
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    tab-size: 4;
-    resize: vertical;
   }
 </style>

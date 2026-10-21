@@ -21,6 +21,13 @@
   --border-control-hover: rgba(11, 11, 11, 0.45);
   --danger: #c43535;
   --danger-soft: rgba(196, 53, 53, 0.1);
+  /* Syntax colors of code fields. */
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-comment: #6e7781;
+  --code-number: #0550ae;
+  --code-function: #8250df;
+  --code-builtin: #953800;
   --on-danger: #ffffff;
   --warning: #8f5c00;
   --ok: #087a08;
@@ -76,6 +83,12 @@
     --border-control-hover: rgba(255, 255, 255, 0.45);
     --danger: #e66767;
     --danger-soft: rgba(230, 103, 103, 0.14);
+    --code-keyword: #ff7b72;
+    --code-string: #a5d6ff;
+    --code-comment: #8b949e;
+    --code-number: #79c0ff;
+    --code-function: #d2a8ff;
+    --code-builtin: #ffa657;
     --on-danger: #0f0f0f;
     --warning: #e0a32e;
     --ok: #3fbf3f;
@@ -110,6 +123,12 @@
   --border-control-hover: rgba(255, 255, 255, 0.45);
   --danger: #e66767;
   --danger-soft: rgba(230, 103, 103, 0.14);
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-comment: #8b949e;
+  --code-number: #79c0ff;
+  --code-function: #d2a8ff;
+  --code-builtin: #ffa657;
   --on-danger: #0f0f0f;
   --warning: #e0a32e;
   --ok: #3fbf3f;

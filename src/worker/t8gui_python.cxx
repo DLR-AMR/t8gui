@@ -28,19 +28,31 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-const char *const t8gui_python_setup_template = R"PY(# Runs once on every process, before element() is called.
-# Import modules and read files here. The return value is passed to element() as data.
-def setup():
+const char *const t8gui_python_setup_template = R"PY(def setup():
+    """Prepare what element() needs. Runs once on every process, before element() is called.
+
+    Import modules and read files here.
+
+    Returns:
+        Anything. It is passed to element() as its argument data.
+    """
     return None
 )PY";
 
-const char *const t8gui_python_element_template
-  = R"PY(# Called for every element. Returns the value of the element: a number, or one number per component.
-#   coords      center of the element (x, y, z)
-#   level       refinement level
-#   element_id  global id of the element
-#   eclass      shape of the element: "Quad", "Triangle", "Hex", ...
-def element(data, coords, level, element_id, eclass):
+const char *const t8gui_python_element_template = R"PY(def element(data, coords, level, element_id, eclass):
+    """Compute the value of one element.
+
+    Args:
+        data: What setup() returned.
+        coords: The center of the element, a tuple (x, y, z).
+        level: The refinement level of the element.
+        element_id: The global id of the element, its position along the space-filling curve.
+        eclass: The shape of the element: "Vertex", "Line", "Quad", "Triangle", "Hex", "Tet",
+            "Prism" or "Pyramid".
+
+    Returns:
+        A number, or a sequence of as many numbers as the element data has components.
+    """
     return 0.0
 )PY";
 
