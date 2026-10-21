@@ -139,6 +139,7 @@
       </div>
       {#if legend.logScale}<p class="summary">logarithmic</p>{/if}
     {/if}
+    {#if legend.note}<p class="summary">{legend.note}</p>{/if}
   </div>
 {/if}
 

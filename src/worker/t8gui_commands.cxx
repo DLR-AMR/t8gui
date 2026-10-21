@@ -478,8 +478,25 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     }
     return fail ("the forest has no element data named '" + name + "'");
   }
-  if (cmd == "object.info" || cmd == "object.mesh" || cmd == "object.delete") {
+  if (cmd == "object.info" || cmd == "object.delete") {
     return lookup (worker, args, "id", -1, error) != nullptr ? true : fail (error);
+  }
+  if (cmd == "object.mesh") {
+    const t8gui_object *object = lookup (worker, args, "id", -1, error);
+    if (object == nullptr) {
+      return fail (error);
+    }
+    if (!args.contains ("rank")) {
+      return true;
+    }
+    if (object->kind != t8gui_object_kind::forest) {
+      return fail ("only a forest can be shown process by process");
+    }
+    const t8gui_json &rank = args["rank"];
+    if (!rank.is_number_integer () || rank.get<int> () < 0 || rank.get<int> () >= worker.size) {
+      return fail ("rank must be a process number in [0, " + std::to_string (worker.size) + ")");
+    }
+    return true;
   }
   if (cmd == "object.element") {
     const t8gui_object *object = lookup (worker, args, "id", -1, error);
@@ -680,7 +697,7 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
   }
   else if (cmd == "object.mesh") {
     t8gui_object &object = *worker.find (args.at ("id").get<int> ());
-    t8gui_mesh_payload (worker, object, payload);
+    t8gui_mesh_payload (worker, object, payload, args.value ("rank", -1));
     result = { { "bytes", payload.size () } };
   }
   else if (cmd == "object.element") {

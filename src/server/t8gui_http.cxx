@@ -522,8 +522,17 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
 
   server.Get (R"(/api/objects/(\d+)/mesh)", [&app] (const httplib::Request &req, httplib::Response &res) {
     const int id = std::stoi (req.matches[1].str ());
-    t8gui_command_result result
-      = app.session->execute ({ { "cmd", "object.mesh" }, { "args", { { "id", id } } } }, false);
+    json args = { { "id", id } };
+    /* ?rank=k: only what process k holds, with its ghost elements. */
+    if (req.has_param ("rank")) {
+      const std::string rank = req.get_param_value ("rank");
+      if (rank.empty () || rank.size () > 6 || rank.find_first_not_of ("0123456789") != std::string::npos) {
+        send_error (res, "rank must be a process number");
+        return;
+      }
+      args["rank"] = std::stoi (rank);
+    }
+    t8gui_command_result result = app.session->execute ({ { "cmd", "object.mesh" }, { "args", args } }, false);
     if (!result.ok) {
       send_error (res, result.error, 404);
       return;

@@ -34,6 +34,26 @@ export interface MeshPayload {
   fields: MeshField[];
   /** Which version of the object's element data the payload holds. */
   dataRevision: number;
+  /** The view of one process (null: the whole object): its elements, then its ghost elements. Then the cell index is
+   * not the element id; `elementIds`, `ranks` and `ghost` hold the id, the owner and the ghost flag of each cell. */
+  rank: number | null;
+  /** Elements of the process (the cells before the ghosts). */
+  numLocal: number;
+  elementIds: ArrayLike<number> | null;
+  ranks: ArrayLike<number> | null;
+  ghost: Uint8Array | null;
+}
+
+/** The global element id of a cell. */
+export function elementId(mesh: MeshPayload, cell: number): number {
+  return mesh.elementIds ? mesh.elementIds[cell] : cell;
+}
+
+/** The cell of a global element id, or -1 if the mesh does not hold that element. */
+export function cellOfElement(mesh: MeshPayload, id: number): number {
+  if (!mesh.elementIds) return id < mesh.numCells ? id : -1;
+  for (let cell = 0; cell < mesh.numCells; cell++) if (mesh.elementIds[cell] === id) return cell;
+  return -1;
 }
 
 /** Number of corners of each t8code shape (vertex, line, quad, triangle, hex, tet, prism, pyramid). */
@@ -45,7 +65,7 @@ interface ArrayDescriptor {
   components: number;
   count: number;
   offset: number;
-  role: 'geometry' | 'field';
+  role: 'geometry' | 'field' | 'cell';
   kind?: FieldKind;
   label?: string;
   range?: [number, number];
@@ -121,5 +141,10 @@ export function decodePayload(buffer: ArrayBuffer): MeshPayload {
     offsets,
     fields,
     dataRevision: header.data_revision ?? 0,
+    rank: header.rank ?? null,
+    numLocal: header.num_local ?? cellTypes.length,
+    elementIds: arrays.get('element_id')?.values ?? null,
+    ranks: arrays.get('mpi_rank')?.values ?? null,
+    ghost: (arrays.get('ghost')?.values as Uint8Array | undefined) ?? null,
   };
 }

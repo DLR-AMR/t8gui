@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
   import { SHAPE_LABELS, elementDataAt, fieldValues } from '../viewer/coloring';
+  import { elementId } from '../api/payload';
 
   const session = $derived(app.session);
   const visible = $derived(app.objects.filter((o) => app.visibility[o.id]));
@@ -14,7 +15,8 @@
     const level = m.fields.find((f) => f.name === 'level')?.values;
     return {
       object: app.object(h.objectId)?.name ?? '',
-      cell: h.cell,
+      cell: elementId(m, h.cell),
+      ghost: !!m.ghost?.[h.cell],
       tree: fieldValues(m, 'tree_id')[h.cell],
       level: level ? level[h.cell] : null,
       shape: SHAPE_LABELS[m.cellTypes[h.cell]],
@@ -46,7 +48,7 @@
   {#if app.selection.cells.length > 0}<span class="num">{app.selection.cells.length.toLocaleString()} selected</span>{/if}
   {#if hoverInfo}
     <span class="hover num">
-      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}{#each hoverInfo.data as [label, value] (label)}{' '}· {label} {value}{/each}
+      <span class="muted">{hoverInfo.object}</span> · #{hoverInfo.cell}{#if hoverInfo.ghost}{' '}(ghost){/if} · {hoverInfo.shape} · tree {hoverInfo.tree}{#if hoverInfo.level !== null}{' '}· level {hoverInfo.level}{/if}{#each hoverInfo.data as [label, value] (label)}{' '}· {label} {value}{/each}
     </span>
   {/if}
   <span class="spacer"></span>

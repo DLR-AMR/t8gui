@@ -35,6 +35,8 @@ export interface DisplaySettings {
   /** The Vectors style: the element data field it draws (see vectorField) and the length of an arrow per unit of
    * magnitude (missing in old settings: the first field, 1). */
   vectors?: { field: string; scale: number };
+  /** Show only what this process holds, with its ghost elements; null (or missing in old settings): everything. */
+  process?: number | null;
 }
 
 /** Defaults for an object: forests with several levels are colored by level, everything else by tree. */
@@ -51,6 +53,7 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     hidden: [],
     sfcCurve: false,
     vectors: { field: '', scale: 1 },
+    process: null,
   };
 }
 

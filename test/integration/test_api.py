@@ -271,6 +271,25 @@ def main():
         check(b"Gaussian" in written, "the VTK files hold the element data")
         shutil.rmtree(exported)
 
+        # The view of one process: its elements, then its ghosts with the data t8code exchanged to them.
+        status, data = client.request("GET", f"/api/objects/{forest['id']}/mesh?rank=1")
+        _, _, header = decode_payload(data)
+        start = 16 + struct.unpack("<I", data[8:12])[0]
+        view = {}
+        for d in header["arrays"]:
+            code = {"u8": "B", "u16": "H", "u32": "I", "f32": "f", "f64": "d"}[d["dtype"]]
+            view[d["name"]] = struct.unpack_from(f"<{d['count'] * d['components']}{code}", data, start + d["offset"])
+        full = struct.unpack(f"<{len(gaussian) // 8}d", gaussian)
+        ids = [int(i) for i in view["element_id"]]
+        check(status == 200 and header["rank"] == 1 and header["num_local"] == 32 and ids[:32] == list(range(32, 64))
+              and sum(view["ghost"]) == header["num_cells"] - 32 > 0
+              and all(view["mpi_rank"][c] == (0 if view["ghost"][c] else 1) for c in range(header["num_cells"]))
+              and all(view["data:Gaussian"][c] == full[ids[c]] for c in range(header["num_cells"])),
+              "the view of a process holds its elements and its ghosts with their data")
+        check(client.request("GET", f"/api/objects/{forest['id']}/mesh?rank=2")[0] == 404
+              and client.request("GET", f"/api/objects/{cmesh['id']}/mesh?rank=0")[0] == 404,
+              "only processes that exist and only forests have a view")
+
         _, before = client.json("GET", "/api/objects")
         counts = [o["info"]["num_elements"] for o in before["result"]]
 

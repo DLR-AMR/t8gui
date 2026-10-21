@@ -30,7 +30,7 @@ export function fieldOptions(mesh: MeshPayload): FieldOption[] {
   const has = (name: string) => mesh.fields.some((f) => f.name === name);
   if (has('level')) options.push({ id: 'level', label: 'Refinement level', kind: 'ordinal' });
   options.push({ id: 'tree_id', label: 'Tree', kind: 'categorical' });
-  if (mesh.cellsPerRank.length > 1) options.push({ id: 'mpi_rank', label: 'MPI rank', kind: 'categorical' });
+  if (mesh.cellsPerRank.length > 1 || mesh.ranks) options.push({ id: 'mpi_rank', label: 'MPI rank', kind: 'categorical' });
   options.push({ id: 'shape', label: 'Element shape', kind: 'categorical' });
   options.push({ id: 'element_id', label: mesh.kind === 'forest' ? 'Element id (SFC order)' : 'Tree id (order)', kind: 'continuous' });
   if (has('volume')) {
@@ -90,6 +90,7 @@ export function fieldValues(mesh: MeshPayload, field: string): ArrayLike<number>
     case 'shape':
       return mesh.cellTypes;
     case 'mpi_rank': {
+      if (mesh.ranks) return mesh.ranks;
       const ranks = new Uint32Array(mesh.numCells);
       let start = 0;
       mesh.cellsPerRank.forEach((count, rank) => {
@@ -99,6 +100,7 @@ export function fieldValues(mesh: MeshPayload, field: string): ArrayLike<number>
       return ranks;
     }
     case 'element_id': {
+      if (mesh.elementIds) return mesh.elementIds;
       const ids = new Float32Array(mesh.numCells);
       for (let i = 0; i < ids.length; i++) ids[i] = i;
       return ids;
@@ -290,6 +292,8 @@ export interface Legend {
   /** The color of each discrete step, lowest first (up to 12 steps). */
   stepColors?: string[];
   logScale?: boolean;
+  /** What else the view shows, e.g. the ghosts of a process. */
+  note?: string;
 }
 
 /** A value marked on a legend bar, \a at from 0 (left end) to 1 (right end). */
@@ -428,6 +432,15 @@ export function computeColors(
     rgba.set(lut.subarray(3 * k, 3 * k + 3), 4 * c);
   }
   return { rgba, legend: { title: option.label, kind: 'continuous', colormap: settings.colormap, range: [lo, hi], logScale: log } };
+}
+
+/** Draw the ghost cells of a process's view faded towards the background, so its own elements stand out. */
+export function fadeGhosts(rgba: Uint8Array, ghost: Uint8Array, theme: Theme): void {
+  const background = theme === 'light' ? 255 : 30;
+  for (let cell = 0; cell < ghost.length; cell++) {
+    if (!ghost[cell]) continue;
+    for (let c = 0; c < 3; c++) rgba[4 * cell + c] = Math.round(0.4 * rgba[4 * cell + c] + 0.6 * background);
+  }
 }
 
 /** Mark selected cells in the alpha channel. */

@@ -45,9 +45,13 @@
 
 #include <vector>
 
-/** Build the mesh payload of an object. Collective; the payload is only filled on rank 0. */
+/** Build the mesh payload of an object. Collective; the payload is only filled on rank 0.
+ * \param [in] rank  -1 for the whole object. For a forest, a process: only its leaves and then its ghost leaves, with
+ *                   the arrays element_id (f64), mpi_rank (u32, the owner) and ghost (u8) per cell (role "cell"), and
+ *                   "rank" and "num_local" in the header.
+ */
 void
-t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload);
+t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload, int rank = -1);
 
 /** Details of one element of a forest (or one tree of a cmesh): coordinates, level, neighbors, ...
  * Collective; the result is only valid on rank 0. \a gid must be a valid global id. */

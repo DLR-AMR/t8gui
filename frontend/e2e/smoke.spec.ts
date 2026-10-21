@@ -70,6 +70,13 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.getByLabel('Display of the active object').locator('select').first().selectOption('vectors');
   await expect(page.getByRole('spinbutton', { name: 'Length of an arrow per unit of magnitude' })).toHaveValue('1');
 
+  // The view of one process, with its ghosts; then everything again.
+  const show = page.locator('label.field', { hasText: 'Show' }).locator('select');
+  await show.selectOption('1');
+  await expect(page.locator('.legend')).toContainText(/Process 1: .* ghosts/);
+  await show.selectOption('');
+  await expect(page.locator('.legend')).not.toContainText('Process 1');
+
   // Display settings: clip, space-filling curve, rank coloring, dark theme.
   await page.locator('label.field', { hasText: 'SFC curve' }).locator('input').check();
   await page.getByRole('checkbox', { name: /Clip/ }).check();

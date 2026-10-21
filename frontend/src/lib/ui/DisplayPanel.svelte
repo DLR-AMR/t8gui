@@ -16,6 +16,7 @@
   const numericFields = $derived(fields.filter((f) => f.kind !== 'solid' && f.kind !== 'distinct'));
   const vectors = $derived(mesh ? vectorFields(mesh) : []);
   const vector = $derived(mesh && display ? vectorField(mesh, display) : undefined);
+  const processes = $derived(app.session?.np ?? 1);
   const dataRange = $derived(mesh && field && field.kind !== 'solid' && field.kind !== 'distinct' ? valueRange(fieldValues(mesh, field.id)) : null);
 
   function update(change: (d: DisplaySettings) => void) {
@@ -101,6 +102,33 @@
     </label>
   {/if}
   </Section>
+
+  {#if object.kind === 'forest'}
+    <Section id="process" title="Process">
+      <label class="field">
+        <span>Show</span>
+        <select
+          value={String(display.process ?? '')}
+          disabled={processes < 2}
+          onchange={(e) => app.setProcess(object.id, e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
+        >
+          <option value="">All processes</option>
+          {#each Array.from({ length: processes }, (_, k) => k) as k (k)}
+            <option value={String(k)}>Process {k} · {(object.info.elements_per_rank?.[k] ?? 0).toLocaleString()} elements</option>
+          {/each}
+        </select>
+      </label>
+      <p class="muted note">
+        {#if processes < 2}
+          Needs at least 2 processes.
+        {:else if !object.info.ghosts}
+          This forest has no ghost layer, so a process shows only its own elements.
+        {:else}
+          A process shows its elements and, faded, its ghost elements with the data t8code exchanged to them.
+        {/if}
+      </p>
+    </Section>
+  {/if}
 
   <Section id="coloring" title="Coloring">
   <label class="field">

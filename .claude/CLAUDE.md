@@ -68,7 +68,7 @@ browser ──HTTP/SSE──▶ t8gui (server) ──Unix socket──▶ mpiexe
   
   Idle ranks sleep instead of spinning in MPI.
 - **Results:** objects come back as JSON metadata. Meshes come back as binary `T8GM` payloads (deduplicated points, VTK corner order, per-cell fields), gathered on rank 0 (`src/worker/t8gui_extract.cxx`).
-- **Element data** (`src/worker/t8gui_element_data.cxx`) lives on the forest object and follows derived forests in the order of t8code's mesh handle (`mesh::commit`): adapt and balance without repartitioning, then `t8_forest_iterate_replace`, then partition and `t8_forest_partition_data`. Python generators run in a `python` subprocess on every rank (`t8gui_python.cxx`).
+- **Element data** (`src/worker/t8gui_element_data.cxx`) lives on the forest object and follows derived forests in the order of t8code's mesh handle (`mesh::commit`): adapt and balance without repartitioning, then `t8_forest_iterate_replace`, then partition and `t8_forest_partition_data`. The view of one process exchanges the ghost values with `t8_forest_ghost_exchange_data`. Python generators run in a `python` subprocess on every rank (`t8gui_python.cxx`).
 - **Element ids** are global SFC positions, so selections and replays don't depend on the number of processes. Keep it that way: results must be identical on 1, 2 and more ranks.
 - **Frontend** (`frontend/src/lib/`):
   - `api/`: HTTP client, SSE, payload decoder

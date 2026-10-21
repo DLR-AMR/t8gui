@@ -3,6 +3,7 @@
   import Modal from '../Modal.svelte';
   import { DATA_CAN_NOT_FOLLOW, hasElementData } from '../objectActions';
   import { app } from '../../state/app.svelte';
+  import { elementId } from '../../api/payload';
 
   type Criterion = 'sphere' | 'plane' | 'level_below' | 'random' | 'refine_all' | 'coarsen_all' | 'selection';
 
@@ -81,7 +82,7 @@
         c = { type: 'all', action: 'coarsen' };
         break;
       default:
-        c = { type: 'selection', action: selectionAction, elements: app.selection.cells };
+        c = { type: 'selection', action: selectionAction, elements: mesh ? app.selection.cells.map((cell) => elementId(mesh, cell)) : app.selection.cells };
     }
     const args: Record<string, unknown> = { forest: forestId, criterion: c, balance: balance && balanceAllowed, partition };
     if (subelementScheme) args.resolve_hanging_nodes = resolvable && resolve && !data;

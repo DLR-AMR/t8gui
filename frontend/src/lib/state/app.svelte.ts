@@ -2,7 +2,7 @@
 
 import { api, ApiError, onUnauthorized } from '../api/client';
 import { connectEvents } from '../api/events';
-import type { MeshPayload } from '../api/payload';
+import { elementId, type MeshPayload } from '../api/payload';
 import type { ElementDetails, LogLine, PipelineObject, SessionStatus, Sources, Status } from '../api/types';
 import { fieldValues, valueRange, type Legend } from '../viewer/coloring';
 import { defaultDisplay, type DisplaySettings } from '../viewer/display';
@@ -240,7 +240,8 @@ class AppState {
         // The object with this id may have been recreated (replay): reload its mesh.
         const known = objects.find((o) => o.id === key);
         const mesh = this.meshes[key];
-        if (known && (mesh.numCells !== known.info.num_elements || mesh.dataRevision !== (known.info.data_revision ?? 0))) {
+        const elements = mesh.rank === null ? known?.info.num_elements : known?.info.elements_per_rank?.[mesh.rank];
+        if (known && (mesh.numLocal !== elements || mesh.dataRevision !== (known.info.data_revision ?? 0))) {
           void this.loadMesh(key);
         }
       }
@@ -259,6 +260,9 @@ class AppState {
         this.displays[object.id] = display;
       }
       if (!(object.id in this.visibility)) this.visibility[object.id] = false;
+      // After a restart on fewer processes, a process view may name a process that no longer exists.
+      const display = this.displays[object.id];
+      if ((display.process ?? null) !== null && display.process! >= (this.session?.np ?? 1)) display.process = null;
     }
     if (this.activeId !== null && !ids.has(this.activeId)) this.activeId = null;
     if (this.selection.objectId !== null && !ids.has(this.selection.objectId)) this.clearSelection();
@@ -429,8 +433,9 @@ class AppState {
     if (this.loadingMeshes[id] || !this.viewer) return;
     this.loadingMeshes[id] = true;
     const fitAfter = Object.keys(this.meshes).length === 0;
+    const process = this.displays[id]?.process ?? null;
     try {
-      const buffer = await api.mesh(id);
+      const buffer = await api.mesh(id, process);
       const display = $state.snapshot(this.displays[id]) ?? defaultDisplay(this.object(id)?.kind ?? 'forest');
       const mesh = await this.viewer.setMesh(id, buffer, display);
       if (mesh) {
@@ -451,6 +456,19 @@ class AppState {
     } finally {
       this.loadingMeshes[id] = false;
     }
+    // Another process was chosen while this one loaded.
+    if ((this.displays[id]?.process ?? null) !== process && this.object(id)) void this.loadMesh(id);
+  }
+
+  /** Show only what process \a process holds of an object, with its ghosts (null: everything). The cells change, so
+   * the selection and the hidden cells of the object are dropped. */
+  setProcess(id: number, process: number | null) {
+    const display = this.displays[id];
+    if (!display || (display.process ?? null) === process) return;
+    display.process = process;
+    display.hidden = [];
+    if (this.selection.objectId === id) this.clearSelection();
+    void this.loadMesh(id);
   }
 
   updateDisplay(id: number, change: (display: DisplaySettings) => void) {
@@ -517,7 +535,8 @@ class AppState {
       return;
     }
     try {
-      const details = await api.element(objectId, cells[0]);
+      const mesh = this.meshes[objectId];
+      const details = await api.element(objectId, mesh ? elementId(mesh, cells[0]) : cells[0]);
       if (this.selection.objectId === objectId && this.selection.cells[0] === cells[0]) this.details = details;
     } catch (error) {
       this.details = null;

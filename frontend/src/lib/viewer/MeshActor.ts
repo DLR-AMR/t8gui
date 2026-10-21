@@ -7,7 +7,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MeshPayload } from '../api/payload';
-import { applySelection, computeColors, fieldValues, type Legend } from './coloring';
+import { applySelection, computeColors, fadeGhosts, fieldValues, type Legend } from './coloring';
 import type { Theme } from './colormaps';
 import { SEE_THROUGH_OPACITY, vectorField, type DisplaySettings } from './display';
 import type { BuildResult, LoadResult } from './mesh.worker';
@@ -267,7 +267,8 @@ export class MeshActor {
       this.curve = null;
     }
     if (!this.display.sfcCurve) return;
-    const n = this.mesh.numCells;
+    // A process's view: the curve runs through its own elements, not through its ghosts.
+    const n = this.mesh.numLocal;
     const cells: number[] = [];
     for (let c = 0; c < n; c++) if (!this.mask || this.mask[c]) cells.push(c);
     if (cells.length < 2) return;
@@ -335,6 +336,11 @@ export class MeshActor {
   recolor(theme: ThemeColors) {
     const adjacency = { start: this.topology.adjacencyStart, list: this.topology.adjacency };
     const result = computeColors(this.mesh, this.display.coloring, theme.theme, adjacency, this.mask);
+    if (this.mesh.ghost) {
+      fadeGhosts(result.rgba, this.mesh.ghost, theme.theme);
+      const ghosts = this.mesh.numCells - this.mesh.numLocal;
+      result.legend.note = `Process ${this.mesh.rank}: ${this.mesh.numLocal.toLocaleString()} elements and ${ghosts.toLocaleString()} ghosts (faded)`;
+    }
     this.baseColors = result.rgba;
     this.legend = result.legend;
     this.uploadColors();

@@ -17,17 +17,20 @@
 */
 
 #include "t8gui_extract.hxx"
+#include "t8gui_element_data.hxx"
 #include "t8gui_info.hxx"
 #include "t8gui_mpi_utils.hxx"
 
 #include <t8_eclass/t8_eclass.h>
 #include <t8_element/t8_element.h>
 #include <t8_forest/t8_forest_geometrical.h>
+#include <t8_forest/t8_forest_ghost/t8_forest_ghost.h>
 #include <t8_geometry/t8_geometry.h>
 #include <t8_schemes/t8_default/t8_default.hxx>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -242,10 +245,34 @@ element_corners_vtk (t8_forest_t forest, t8_locidx_t ltree, const t8_element_t *
   return num_corners;
 }
 
+/** Append one leaf to \a mesh. \a ltree is a local tree, or a ghost tree counted after the local trees. */
+void
+add_cell (t8_forest_t forest, t8_locidx_t ltree, t8_eclass_t tree_class, uint32_t gtree, const t8_element_t *element,
+          bool per_corner, bool with_levels, const quantizer &q, local_mesh &mesh)
+{
+  const t8_scheme *scheme = t8_forest_get_scheme (forest);
+  const t8_element_shape_t shape = scheme->element_get_shape (tree_class, element);
+  double corners[T8_ECLASS_MAX_CORNERS][3];
+  const int num_corners = element_corners_vtk (forest, ltree, element, shape, per_corner, corners);
+  for (int k = 0; k < num_corners; ++k) {
+    for (int c = 0; c < 3; ++c) {
+      mesh.lo[c] = std::min (mesh.lo[c], corners[k][c]);
+      mesh.hi[c] = std::max (mesh.hi[c], corners[k][c]);
+    }
+    mesh.connectivity.push_back (
+      mesh.points.insert (q.coord (corners[k][0], 0), q.coord (corners[k][1], 1), q.coord (corners[k][2], 2)));
+  }
+  mesh.shapes.push_back (static_cast<uint8_t> (shape));
+  mesh.tree_ids.push_back (gtree);
+  mesh.volumes.push_back (static_cast<float> (t8gui_cell_volume (shape, corners)));
+  if (with_levels) {
+    mesh.levels.push_back (static_cast<uint8_t> (scheme->element_get_level (tree_class, element)));
+  }
+}
+
 void
 extract_local (t8_forest_t forest, bool per_corner, bool with_levels, const quantizer &q, local_mesh &mesh)
 {
-  const t8_scheme *scheme = t8_forest_get_scheme (forest);
   const t8_locidx_t num_trees = t8_forest_get_num_local_trees (forest);
   const size_t num_elements = static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest));
   mesh.shapes.reserve (num_elements);
@@ -259,26 +286,32 @@ extract_local (t8_forest_t forest, bool per_corner, bool with_levels, const quan
     const uint32_t gtree = static_cast<uint32_t> (t8_forest_global_tree_id (forest, itree));
     const t8_locidx_t tree_elements = t8_forest_get_tree_num_leaf_elements (forest, itree);
     for (t8_locidx_t ielem = 0; ielem < tree_elements; ++ielem) {
-      const t8_element_t *element = t8_forest_get_leaf_element_in_tree (forest, itree, ielem);
-      const t8_element_shape_t shape = scheme->element_get_shape (tree_class, element);
-      double corners[T8_ECLASS_MAX_CORNERS][3];
-      const int num_corners = element_corners_vtk (forest, itree, element, shape, per_corner, corners);
-      for (int k = 0; k < num_corners; ++k) {
-        for (int c = 0; c < 3; ++c) {
-          mesh.lo[c] = std::min (mesh.lo[c], corners[k][c]);
-          mesh.hi[c] = std::max (mesh.hi[c], corners[k][c]);
-        }
-        mesh.connectivity.push_back (
-          mesh.points.insert (q.coord (corners[k][0], 0), q.coord (corners[k][1], 1), q.coord (corners[k][2], 2)));
-      }
-      mesh.shapes.push_back (static_cast<uint8_t> (shape));
-      mesh.tree_ids.push_back (gtree);
-      mesh.volumes.push_back (static_cast<float> (t8gui_cell_volume (shape, corners)));
-      if (with_levels) {
-        mesh.levels.push_back (static_cast<uint8_t> (scheme->element_get_level (tree_class, element)));
-      }
+      add_cell (forest, itree, tree_class, gtree, t8_forest_get_leaf_element_in_tree (forest, itree, ielem), per_corner,
+                with_levels, q, mesh);
     }
   }
+}
+
+/** Append the ghost leaves of this process to \a mesh. \return the ghost index (t8code's order of the ghosts, as in
+ * t8_forest_ghost_exchange_data) of each appended cell. */
+std::vector<size_t>
+extract_ghosts (t8_forest_t forest, bool per_corner, const quantizer &q, local_mesh &mesh)
+{
+  const t8_locidx_t num_local_trees = t8_forest_get_num_local_trees (forest);
+  const t8_locidx_t num_ghost_trees = t8_forest_ghost_num_trees (forest);
+  std::vector<size_t> indices;
+  for (t8_locidx_t itree = 0; itree < num_ghost_trees; ++itree) {
+    const t8_eclass_t tree_class = t8_forest_ghost_get_tree_class (forest, itree);
+    const uint32_t gtree = static_cast<uint32_t> (t8_forest_ghost_get_global_treeid (forest, itree));
+    const t8_locidx_t offset = t8_forest_ghost_get_tree_element_offset (forest, itree);
+    const t8_locidx_t tree_elements = t8_forest_ghost_tree_num_leaf_elements (forest, itree);
+    for (t8_locidx_t ielem = 0; ielem < tree_elements; ++ielem) {
+      add_cell (forest, num_local_trees + itree, tree_class, gtree,
+                t8_forest_ghost_get_leaf_element (forest, itree, ielem), per_corner, true, q, mesh);
+      indices.push_back (static_cast<size_t> (offset + ielem));
+    }
+  }
+  return indices;
 }
 
 /** Assembles the binary payload: header JSON plus 8 byte aligned arrays. */
@@ -583,6 +616,106 @@ cmesh_tree_details (t8gui_worker &worker, t8gui_object &object, t8_gloidx_t gid)
   return collect_on_root (worker, is_owner, details);
 }
 
+/** The payload of what process \a rank holds of a forest: its leaves, then its ghost leaves, with the element data
+ * that t8code exchanged for the ghosts. The cells carry their global element id, owner and ghost flag, since their
+ * index is not the element id here. Collective; the payload is only filled on rank 0. */
+void
+process_payload (t8gui_worker &worker, t8gui_object &object, int rank, std::vector<char> &payload)
+{
+  t8_forest_t forest = object.forest;
+  const quantizer q = make_quantizer (worker, t8_forest_get_cmesh (forest));
+  ensure_ghost_ids (object);
+  std::vector<std::vector<double>> ghost_data;
+  for (const t8gui_element_data &field : object.data) {
+    ghost_data.push_back (t8gui_element_data_ghosts (forest, field));
+  }
+  /* The first element of every process, to tell the owner of a ghost from its id. */
+  long long first = t8_forest_get_first_local_leaf_element_id (forest);
+  std::vector<long long> firsts (worker.size);
+  const int mpiret
+    = sc_MPI_Allgather (&first, 1, sc_MPI_LONG_LONG_INT, firsts.data (), 1, sc_MPI_LONG_LONG_INT, worker.ctrl);
+  SC_CHECK_MPI (mpiret);
+
+  std::vector<char> local_payload;
+  if (worker.rank == rank) {
+    const bool per_corner = object.scheme == t8gui_scheme_kind::subelement;
+    const size_t num_local = static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest));
+    local_mesh mesh (num_local + static_cast<size_t> (t8_forest_get_num_ghosts (forest)) + 16);
+    extract_local (forest, per_corner, true, q, mesh);
+    const std::vector<size_t> ghosts = extract_ghosts (forest, per_corner, q, mesh);
+    const size_t num_cells = num_local + ghosts.size ();
+    std::vector<double> ids (num_cells);
+    std::vector<uint32_t> owners (num_cells, static_cast<uint32_t> (rank));
+    std::vector<uint8_t> is_ghost (num_cells, 0);
+    for (size_t i = 0; i < num_local; ++i) {
+      ids[i] = static_cast<double> (first + static_cast<long long> (i));
+    }
+    for (size_t g = 0; g < ghosts.size (); ++g) {
+      const long long gid = object.ghost_ids[ghosts[g]];
+      ids[num_local + g] = static_cast<double> (gid);
+      owners[num_local + g]
+        = static_cast<uint32_t> (std::upper_bound (firsts.begin (), firsts.end (), gid) - firsts.begin () - 1);
+      is_ghost[num_local + g] = 1;
+    }
+    for (int c = 0; c < 3; ++c) {
+      if (!(mesh.lo[c] <= mesh.hi[c])) {
+        mesh.lo[c] = mesh.hi[c] = 0;
+      }
+    }
+    const t8gui_json header = { { "kind", "forest" },
+                                { "object", object.id },
+                                { "dim", t8_forest_get_dimension (forest) },
+                                { "num_cells", num_cells },
+                                { "num_points", mesh.points.count () },
+                                { "origin", { q.origin[0], q.origin[1], q.origin[2] } },
+                                { "bbox", { mesh.lo[0], mesh.lo[1], mesh.lo[2], mesh.hi[0], mesh.hi[1], mesh.hi[2] } },
+                                { "mpi_size", worker.size },
+                                { "cells_per_rank", t8gui_json::array () },
+                                { "data_revision", object.data_revision },
+                                { "rank", rank },
+                                { "num_local", num_local } };
+    payload_builder builder;
+    builder.add ("points", "f32", 3, mesh.points.points, { { "role", "geometry" } });
+    builder.add ("cell_types", "u8", 1, mesh.shapes, { { "role", "geometry" } });
+    builder.add ("connectivity", "u32", 1, mesh.connectivity, { { "role", "geometry" } });
+    builder.add ("element_id", "f64", 1, ids, { { "role", "cell" } });
+    builder.add ("mpi_rank", "u32", 1, owners, { { "role", "cell" } });
+    builder.add ("ghost", "u8", 1, is_ghost, { { "role", "cell" } });
+    builder.add ("tree_id", "u32", 1, mesh.tree_ids,
+                 { { "role", "field" },
+                   { "kind", "categorical" },
+                   { "label", "Tree" },
+                   { "range", value_range (mesh.tree_ids) } });
+    builder.add (
+      "level", "u8", 1, mesh.levels,
+      { { "role", "field" }, { "kind", "ordinal" }, { "label", "Level" }, { "range", value_range (mesh.levels) } });
+    const int dim = t8_forest_get_dimension (forest);
+    builder.add ("volume", "f32", 1, mesh.volumes,
+                 { { "role", "field" },
+                   { "kind", "continuous" },
+                   { "label", dim == 1 ? "Length" : (dim == 2 ? "Area" : "Volume") },
+                   { "range", value_range (mesh.volumes) } });
+    for (size_t f = 0; f < object.data.size (); ++f) {
+      const t8gui_element_data &field = object.data[f];
+      const size_t m = static_cast<size_t> (field.components);
+      std::vector<double> values (field.values);
+      for (const size_t g : ghosts) {
+        values.insert (values.end (), ghost_data[f].begin () + static_cast<std::ptrdiff_t> (m * g),
+                       ghost_data[f].begin () + static_cast<std::ptrdiff_t> (m * (g + 1)));
+      }
+      builder.add (("data:" + field.name).c_str (), "f64", field.components, values,
+                   { { "role", "field" },
+                     { "kind", "continuous" },
+                     { "label", field.name },
+                     { "element_data", true },
+                     { "range", finite_range (values) } });
+    }
+    builder.finish (header, local_payload);
+  }
+  std::vector<uint64_t> sizes;
+  t8gui_gather_bytes (local_payload, payload, sizes, worker.ctrl);
+}
+
 }  // namespace
 
 double
@@ -614,8 +747,12 @@ t8gui_cell_volume (int shape, const double (*p)[3])
 }
 
 void
-t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload)
+t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload, int rank)
 {
+  if (rank >= 0) {
+    process_payload (worker, object, rank, payload);
+    return;
+  }
   const bool is_forest = object.kind == t8gui_object_kind::forest;
   /* A cmesh is displayed through a temporary level 0 forest: one element per tree, partitioned uniquely. */
   t8_forest_t forest = object.forest;

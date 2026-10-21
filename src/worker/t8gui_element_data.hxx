@@ -32,7 +32,8 @@
  * t8_forest_iterate_replace relates only elements that are equal, children or parents of each other. So element
  * data can not follow recursive adaptation, the balancing of a forest that is not balanced yet (which may refine
  * by several levels), or the subelement operations; \ref t8gui_element_data_refusal names these cases.
- * Ghost data is not exchanged: nothing in t8gui reads it.
+ * The values of the ghost elements are exchanged with t8_forest_ghost_exchange_data when the view of one process is
+ * shown (\ref t8gui_element_data_ghosts).
  */
 
 #pragma once
@@ -89,3 +90,8 @@ t8gui_element_data_replace (t8_forest_t from, t8_forest_t to, const std::vector<
  * Collective. */
 std::vector<t8gui_element_data>
 t8gui_element_data_partition (t8_forest_t from, t8_forest_t to, const std::vector<t8gui_element_data> &data);
+
+/** The values of \a field on the ghost elements of this process, in t8code's ghost order, as
+ * t8_forest_ghost_exchange_data delivers them from their owners. Collective. */
+std::vector<double>
+t8gui_element_data_ghosts (t8_forest_t forest, const t8gui_element_data &field);

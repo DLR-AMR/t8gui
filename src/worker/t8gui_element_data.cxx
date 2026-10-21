@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 
 namespace
@@ -387,4 +388,19 @@ t8gui_element_data_partition (t8_forest_t from, t8_forest_t to, const std::vecto
     t8_forest_partition_data (from, to, &in, &out);
   }
   return result;
+}
+
+std::vector<double>
+t8gui_element_data_ghosts (t8_forest_t forest, const t8gui_element_data &field)
+{
+  const size_t m = static_cast<size_t> (field.components);
+  const size_t num_local = static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest));
+  const size_t num_ghosts = static_cast<size_t> (t8_forest_get_num_ghosts (forest));
+  /* t8code reads the local values and writes the ghost values behind them. */
+  std::vector<double> values (field.values);
+  values.resize (m * (num_local + num_ghosts));
+  sc_array_t array;
+  sc_array_init_data (&array, values.data (), sizeof (double) * m, num_local + num_ghosts);
+  t8_forest_ghost_exchange_data (forest, &array);
+  return std::vector<double> (values.begin () + static_cast<std::ptrdiff_t> (m * num_local), values.end ());
 }

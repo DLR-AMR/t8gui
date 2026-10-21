@@ -57,8 +57,10 @@ export const api = {
 
   element: (id: number, element: number) => api.command<ElementDetails>('object.element', { id, element }),
 
-  async mesh(id: number, signal?: AbortSignal): Promise<ArrayBuffer> {
-    const response = await fetch(`/api/objects/${id}/mesh`, { credentials: 'same-origin', signal });
+  /** The mesh payload of an object, or with \a rank the view of that process (its elements and ghosts). */
+  async mesh(id: number, rank: number | null = null, signal?: AbortSignal): Promise<ArrayBuffer> {
+    const query = rank === null ? '' : `?rank=${rank}`;
+    const response = await fetch(`/api/objects/${id}/mesh${query}`, { credentials: 'same-origin', signal });
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
       try {

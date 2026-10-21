@@ -3,6 +3,7 @@
   import { app } from '../state/app.svelte';
   import { tooltip } from './tooltip';
   import { SHAPE_LABELS, elementDataAt, fieldValues, formatValue } from '../viewer/coloring';
+  import { cellOfElement, elementId } from '../api/payload';
 
   const objectId = $derived(app.selection.objectId);
   const object = $derived(app.object(objectId));
@@ -30,7 +31,7 @@
     if (objectId === null) return;
     const result = await app.run('forest.adapt', {
       forest: objectId,
-      criterion: { type: 'selection', action, elements: cells },
+      criterion: { type: 'selection', action, elements: mesh ? cells.map((c) => elementId(mesh, c)) : cells },
       balance: false,
     });
     if (result) app.clearSelection();
@@ -38,8 +39,9 @@
 
   function selectNeighbors() {
     if (!details?.faces || objectId === null) return;
-    const neighbors = details.faces.flatMap((f) => f.neighbors.map((n) => n.id));
-    app.select(objectId, neighbors, 'add');
+    // In the view of one process, neighbors beyond its ghosts are not there to select.
+    const neighbors = details.faces.flatMap((f) => f.neighbors.map((n) => (mesh ? cellOfElement(mesh, n.id) : n.id)));
+    app.select(objectId, neighbors.filter((c) => c >= 0), 'add');
   }
 
   function hideSelection(isolate: boolean) {
@@ -90,7 +92,7 @@
       <div class="details">
         <div class="details-head">
           <strong>{object?.kind === 'cmesh' ? 'Tree' : 'Element'} {details.id}</strong>
-          <button class="icon-btn" use:tooltip={{ label: 'Focus' }} onclick={() => objectId !== null && app.viewer?.focusCell(objectId, details.id)}><Crosshair size={15} /></button>
+          <button class="icon-btn" use:tooltip={{ label: 'Focus' }} onclick={() => objectId !== null && app.viewer?.focusCell(objectId, cells[0])}><Crosshair size={15} /></button>
         </div>
         <dl>
           <dt>Shape</dt>
@@ -106,8 +108,9 @@
           {#if details.linear_id}<dt>Linear id</dt><dd class="mono">{details.linear_id}</dd>{/if}
           <dt>Centroid</dt>
           <dd class="mono">{details.centroid.map(formatValue).join(', ')}</dd>
-          {#if mesh && details.id < mesh.numCells}
-            {#each elementDataAt(mesh, details.id) as [label, value] (label)}<dt>{label}</dt><dd class="num">{value}</dd>{/each}
+          {#if mesh && cells[0] < mesh.numCells}
+            {#if mesh.ghost?.[cells[0]]}<dt>Ghost</dt><dd>of process {mesh.rank}; the data below is what t8code exchanged to it</dd>{/if}
+            {#each elementDataAt(mesh, cells[0]) as [label, value] (label)}<dt>{label}</dt><dd class="num">{value}</dd>{/each}
           {/if}
         </dl>
         <h4>Corners <span class="muted">(VTK order)</span></h4>
@@ -124,7 +127,10 @@
                   <td class="num">
                     {#if face.neighbors.length === 0}<span class="muted">boundary</span>{/if}
                     {#each face.neighbors as n, i (i)}
-                      <button class="link" onclick={() => objectId !== null && app.select(objectId, [n.id], 'replace')}>{n.id}</button>{#if n.ghost}{' '}<span class="muted" title="Owned by another rank">ghost</span>{/if}{i < face.neighbors.length - 1 ? ', ' : ''}
+                      {@const cell = mesh ? cellOfElement(mesh, n.id) : n.id}
+                      {#if cell >= 0}
+                        <button class="link" onclick={() => objectId !== null && app.select(objectId, [cell], 'replace')}>{n.id}</button>
+                      {:else}<span title="Not held by this process">{n.id}</span>{/if}{#if n.ghost}{' '}<span class="muted" title="Owned by another rank">ghost</span>{/if}{i < face.neighbors.length - 1 ? ', ' : ''}
                     {/each}
                   </td>
                 </tr>
@@ -152,7 +158,7 @@
           <tbody>
             {#each shown as cell (cell)}
               <tr onclick={() => objectId !== null && app.viewer?.focusCell(objectId, cell)}>
-                <td>{cell}</td>
+                <td class="id">{elementId(mesh!, cell)}{#if mesh!.ghost?.[cell]}{' '}<span class="muted">ghost</span>{/if}</td>
                 <td>{columns.tree[cell]}</td>
                 {#if columns.level}<td>{columns.level[cell]}</td>{/if}
                 <td>{SHAPE_LABELS[mesh!.cellTypes[cell]]}</td>
@@ -170,6 +176,9 @@
 </section>
 
 <style>
+  .cells .id {
+    white-space: nowrap;
+  }
   .selection {
     display: flex;
     flex-direction: column;
