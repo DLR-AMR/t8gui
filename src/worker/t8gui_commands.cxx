@@ -487,6 +487,9 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     if (object == nullptr) {
       return fail (error);
     }
+    if (args.contains ("curved") && !args["curved"].is_boolean ()) {
+      return fail ("curved must be true or false");
+    }
     if (!args.contains ("rank")) {
       return true;
     }
@@ -698,7 +701,7 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
   }
   else if (cmd == "object.mesh") {
     t8gui_object &object = *worker.find (args.at ("id").get<int> ());
-    t8gui_mesh_payload (worker, object, payload, args.value ("rank", -1));
+    t8gui_mesh_payload (worker, object, payload, args.value ("rank", -1), args.value ("curved", false));
     result = { { "bytes", payload.size () } };
   }
   else if (cmd == "object.element") {

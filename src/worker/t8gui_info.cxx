@@ -21,6 +21,7 @@
 #include "t8gui_forest_ops.hxx"
 
 #include <t8_forest/t8_forest_geometrical.h>
+#include <t8_geometry/t8_geometry.h>
 #include <t8_forest/t8_forest_subelement.hxx>
 
 #include <algorithm>
@@ -33,6 +34,24 @@ namespace
 
 /** Largest refinement level we keep a histogram bin for. */
 constexpr int max_histogram_level = 64;
+
+/** Whether a tree of \a cmesh has a geometry that is not linear, so that its elements can be curved. Collective. */
+bool
+has_curved_geometry (t8gui_worker &worker, t8_cmesh_t cmesh)
+{
+  int local = 0;
+  const t8_gloidx_t first = t8_cmesh_get_first_treeid (cmesh);
+  const t8_locidx_t num_trees = t8_cmesh_get_num_local_trees (cmesh);
+  for (t8_locidx_t ltree = 0; ltree < num_trees && local == 0; ++ltree) {
+    const t8_geometry_type_t type = t8_geometry_get_type (cmesh, first + ltree);
+    local = type != T8_GEOMETRY_TYPE_ZERO && type != T8_GEOMETRY_TYPE_LINEAR
+            && type != T8_GEOMETRY_TYPE_LINEAR_AXIS_ALIGNED;
+  }
+  int global = 0;
+  const int mpiret = sc_MPI_Allreduce (&local, &global, 1, sc_MPI_INT, sc_MPI_LOR, worker.ctrl);
+  SC_CHECK_MPI (mpiret);
+  return global != 0;
+}
 
 }  // namespace
 
@@ -104,6 +123,7 @@ t8gui_cmesh_info (t8gui_worker &worker, t8_cmesh_t cmesh)
            { "partitioned", t8_cmesh_is_partitioned (cmesh) != 0 },
            { "tree_classes", tree_classes },
            { "trees_per_rank", t8gui_cmesh_trees_per_rank (worker, cmesh) },
+           { "curved_geometry", has_curved_geometry (worker, cmesh) },
            { "max_level", 0 } };
 }
 
@@ -171,7 +191,8 @@ t8gui_forest_info (t8gui_worker &worker, t8gui_object &object, const t8gui_json 
                       { "subelements", false },
                       { "conforming", nullptr },
                       { "element_data", t8gui_element_data_info (worker, object) },
-                      { "data_revision", object.data_revision } };
+                      { "data_revision", object.data_revision },
+                      { "curved_geometry", has_curved_geometry (worker, t8_forest_get_cmesh (forest)) } };
 
   if (object.scheme == t8gui_scheme_kind::subelement) {
     object.has_subelements = t8_forest_has_subelements (forest);

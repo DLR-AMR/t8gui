@@ -67,6 +67,7 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await expect(dataDialog).toHaveCount(0);
   await expect(page.locator('.legend')).toContainText('Custom magnitude');
   await page.getByRole('tab', { name: 'Display' }).click();
+  await expect(page.locator('label.field', { hasText: 'Curved' })).toContainText('the geometry is linear');
   await page.getByLabel('Display of the active object').locator('select').first().selectOption('vectors');
   await expect(page.getByRole('spinbutton', { name: 'Length of an arrow per unit of magnitude' })).toHaveValue('1');
 

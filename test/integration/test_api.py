@@ -414,6 +414,21 @@ def main():
               and client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "running",
               "hanging nodes of hexahedra are refused without crashing the worker")
 
+        # Curved elements: the middle of each edge, mapped through the geometry, follows the corners of a cell.
+        disk = client.command("cmesh.example", example="disk", params={})
+        disk_forest = client.command("forest.uniform", cmesh=disk["id"], level=1)
+        _, straight = client.request("GET", f"/api/objects/{disk_forest['id']}/mesh")
+        status, data = client.request("GET", f"/api/objects/{disk_forest['id']}/mesh?curved=1")
+        _, _, header = decode_payload(data)
+        connectivity = next(d for d in header["arrays"] if d["name"] == "connectivity")
+        check(status == 200 and header["curved"] and connectivity["count"] == 8 * header["num_cells"]
+              and header["num_points"] > decode_payload(straight)[2]["num_points"]
+              and disk_forest["info"]["curved_geometry"] and not forest["info"]["curved_geometry"],
+              "curved elements come with the middles of their edges")
+        check(not json.loads(client.request("GET", f"/api/objects/{disk_forest['id']}/mesh?curved=2")[1])["ok"],
+              "curved must be 0 or 1")
+        client.command("object.delete", id=disk["id"])
+
         # Optional t8code features: VTK files and CAD geometry are read when t8code has them, refused otherwise.
         capabilities = client.json("GET", "/api/status")[1]["result"]["session"]["capabilities"]
         _, reply = client.json("POST", "/api/command",

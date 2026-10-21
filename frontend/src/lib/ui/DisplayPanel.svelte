@@ -95,6 +95,14 @@
     <span>Shrink</span>
     <span class="slider"><input type="range" min="0.3" max="1" step="0.02" value={display.shrink} onchange={(e) => update((d) => (d.shrink = numberValue(e)))} /><span class="num">{display.shrink.toFixed(2)}</span></span>
   </label>
+  <label class="field">
+    <span>Curved</span>
+    {#if object.info.curved_geometry}
+      <span><input type="checkbox" checked={!!display.curved} onchange={(e) => app.setCurved(object.id, e.currentTarget.checked)} /> quadratic elements</span>
+    {:else}
+      <span class="muted"><input type="checkbox" disabled /> the geometry is linear</span>
+    {/if}
+  </label>
   {#if display.representation === 'points'}
     <label class="field">
       <span>Point size</span>

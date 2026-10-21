@@ -436,8 +436,9 @@ class AppState {
     this.loadingMeshes[id] = true;
     const fitAfter = Object.keys(this.meshes).length === 0;
     const process = this.displays[id]?.process ?? null;
+    const curved = this.curved(id);
     try {
-      const buffer = await api.mesh(id, process);
+      const buffer = await api.mesh(id, process, curved);
       const display = $state.snapshot(this.displays[id]) ?? defaultDisplay(this.object(id)?.kind ?? 'forest');
       const mesh = await this.viewer.setMesh(id, buffer, display);
       if (mesh) {
@@ -458,8 +459,22 @@ class AppState {
     } finally {
       this.loadingMeshes[id] = false;
     }
-    // Another process was chosen while this one loaded.
-    if ((this.displays[id]?.process ?? null) !== process && this.object(id)) void this.loadMesh(id);
+    // Another process, or curved elements, were chosen while this one loaded.
+    if (((this.displays[id]?.process ?? null) !== process || this.curved(id) !== curved) && this.object(id)) void this.loadMesh(id);
+  }
+
+  /** Whether the elements of an object are drawn curved: if chosen and its geometry is not linear. */
+  curved(id: number): boolean {
+    return !!this.displays[id]?.curved && !!this.object(id)?.info.curved_geometry;
+  }
+
+  /** Draw the elements of an object curved or straight. The curved mesh has the middles of the edges, so it is loaded
+   * again. */
+  setCurved(id: number, curved: boolean) {
+    const display = this.displays[id];
+    if (!display || !!display.curved === curved) return;
+    display.curved = curved;
+    void this.loadMesh(id);
   }
 
   /** Show only what process \a process holds of an object, with its ghosts (null: everything). The cells change, so

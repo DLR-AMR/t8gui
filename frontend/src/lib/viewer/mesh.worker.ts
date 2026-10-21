@@ -12,7 +12,7 @@ export type WorkerRequest =
   | { type: 'dispose'; key: number };
 
 export interface BuildResult {
-  surface: { positions: Float32Array; cellIds: Uint32Array; edgeDistance: Uint8Array; index: Uint32Array };
+  surface: { positions: Float32Array; cellIds: Uint32Array; edgeDistance: Uint16Array; index: Uint32Array };
   wireframe: { positions: Float32Array; cellIds: Uint32Array } | null;
   lines: { positions: Float32Array; cellIds: Uint32Array };
   points: { positions: Float32Array; cellIds: Uint32Array };

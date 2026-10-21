@@ -3,15 +3,19 @@
 // buildTopology finds the unique faces (3D cells) and edges of a mesh by hashing their sorted point ids. A face
 // shared by two cells is interior; a face with one cell is on the boundary. 2D cells are their own face.
 // buildSurface then emits compact, non-indexed-per-face buffers for the faces that are visible under a cell
-// visibility mask, optionally shrinking every cell towards its centroid.
+// visibility mask, optionally shrinking every cell towards its centroid. In a curved mesh, faces and edges are
+// subdivided and follow the quadratic interpolation through the corners and the middles of the edges.
 
-import { SHAPE_DIM, SHAPE_EDGES, SHAPE_FACES } from './topology';
+import { SHAPE_CORNERS } from '../api/payload';
+import { FACE_EDGES, SHAPE_DIM, SHAPE_EDGES, SHAPE_FACES } from './topology';
 
 export interface MeshGeometry {
   points: Float32Array;
   cellTypes: Uint8Array;
   connectivity: Uint32Array;
   offsets: Uint32Array;
+  /** The corners of each cell are followed by the middle of each edge, in the order of SHAPE_EDGES. */
+  curved?: boolean;
 }
 
 export interface Topology {
@@ -24,10 +28,15 @@ export interface Topology {
   faceCellA: Uint32Array;
   /** Second cell of a face, NONE for boundary faces, SHEET for 2D cells. */
   faceCellB: Uint32Array;
+  /** Curved meshes: the middle of the edge from face corner k to corner k + 1 (4 per face, NONE in the 4th slot for
+   * triangles); null otherwise. */
+  faceMids: Uint32Array | null;
   /** Unique edges (2 points each) and one cell that contains each edge. */
   edges: Uint32Array;
   edgeCell: Uint32Array;
   edgeCount: number;
+  /** Curved meshes: the middle point of each edge; null otherwise. */
+  edgeMids: Uint32Array | null;
   /** Cell centroids (3 per cell). */
   centroids: Float32Array;
   /** Cell adjacency in CSR form: neighbors of cell i are adjacency[adjacencyStart[i] .. adjacencyStart[i+1]). */
@@ -103,6 +112,7 @@ function sortedKey(key: number[], n: number, out: number[]): number[] {
 export function buildTopology(mesh: MeshGeometry): Topology {
   const { points, cellTypes, connectivity, offsets } = mesh;
   const numCells = cellTypes.length;
+  const curved = !!mesh.curved;
   let dim = 0;
   let maxFaces = 0;
   let maxEdges = 0;
@@ -113,11 +123,11 @@ export function buildTopology(mesh: MeshGeometry): Topology {
     maxEdges += SHAPE_EDGES[shape].length;
   }
 
-  // Centroids.
+  // Centroids (of the corners, so that they do not depend on curving).
   const centroids = new Float32Array(3 * numCells);
   for (let c = 0; c < numCells; c++) {
     const start = offsets[c];
-    const n = offsets[c + 1] - start;
+    const n = SHAPE_CORNERS[cellTypes[c]];
     let x = 0,
       y = 0,
       z = 0;
@@ -137,13 +147,15 @@ export function buildTopology(mesh: MeshGeometry): Topology {
   const faceCorners = new Uint32Array(4 * maxFaces);
   const faceCellA = new Uint32Array(maxFaces);
   const faceCellB = new Uint32Array(maxFaces);
+  const faceMids = curved ? new Uint32Array(4 * maxFaces).fill(NONE) : null;
   const key = [0, 0, 0, 0];
   const lookup = [0, 0, 0, 0];
   for (let c = 0; c < numCells; c++) {
     const shape = cellTypes[c];
     const start = offsets[c];
     const sheet = SHAPE_DIM[shape] === 2;
-    for (const face of SHAPE_FACES[shape]) {
+    for (let lf = 0; lf < SHAPE_FACES[shape].length; lf++) {
+      const face = SHAPE_FACES[shape][lf];
       for (let i = 0; i < 4; i++) key[i] = i < face.length ? connectivity[start + face[i]] : NONE;
       const [index, inserted] = sheet
         ? [faceTable.count++, true]
@@ -152,6 +164,7 @@ export function buildTopology(mesh: MeshGeometry): Topology {
         for (let i = 0; i < 4; i++) faceCorners[4 * index + i] = key[i];
         faceCellA[index] = c;
         faceCellB[index] = sheet ? SHEET : NONE;
+        if (faceMids) FACE_EDGES[shape][lf].forEach((e, k) => (faceMids[4 * index + k] = connectivity[start + SHAPE_CORNERS[shape] + e]));
       } else {
         faceCellB[index] = c;
       }
@@ -163,18 +176,22 @@ export function buildTopology(mesh: MeshGeometry): Topology {
   const edgeTable = new KeyTable(2, maxEdges);
   const edgeCell = new Uint32Array(maxEdges);
   const edgeOtherCell = new Uint32Array(maxEdges).fill(NONE);
+  const edgeMids = curved ? new Uint32Array(maxEdges) : null;
   const pair = [0, 0];
   for (let c = 0; c < numCells; c++) {
     const shape = cellTypes[c];
     const start = offsets[c];
-    for (const edge of SHAPE_EDGES[shape]) {
+    for (let e = 0; e < SHAPE_EDGES[shape].length; e++) {
+      const edge = SHAPE_EDGES[shape][e];
       const a = connectivity[start + edge[0]];
       const b = connectivity[start + edge[1]];
       pair[0] = Math.min(a, b);
       pair[1] = Math.max(a, b);
       const [index, inserted] = edgeTable.insert(pair);
-      if (inserted) edgeCell[index] = c;
-      else if (edgeOtherCell[index] === NONE && edgeCell[index] !== c) edgeOtherCell[index] = c;
+      if (inserted) {
+        edgeCell[index] = c;
+        if (edgeMids) edgeMids[index] = connectivity[start + SHAPE_CORNERS[shape] + e];
+      } else if (edgeOtherCell[index] === NONE && edgeCell[index] !== c) edgeOtherCell[index] = c;
     }
   }
   const edgeCount = edgeTable.count;
@@ -191,7 +208,7 @@ export function buildTopology(mesh: MeshGeometry): Topology {
   } else {
     const firstCellOfPoint = new Uint32Array(points.length / 3).fill(NONE);
     for (let c = 0; c < numCells; c++) {
-      for (let k = offsets[c]; k < offsets[c + 1]; k++) {
+      for (let k = offsets[c]; k < offsets[c] + SHAPE_CORNERS[cellTypes[c]]; k++) {
         const p = connectivity[k];
         if (firstCellOfPoint[p] === NONE) firstCellOfPoint[p] = c;
         else if (firstCellOfPoint[p] !== c) pairs.push(firstCellOfPoint[p], c);
@@ -216,9 +233,11 @@ export function buildTopology(mesh: MeshGeometry): Topology {
     faceCount,
     faceCellA: faceCellA.slice(0, faceCount),
     faceCellB: faceCellB.slice(0, faceCount),
+    faceMids: faceMids && faceMids.slice(0, 4 * faceCount),
     edges: edgeTable.keys.slice(0, 2 * edgeCount),
     edgeCell: edgeCell.slice(0, edgeCount),
     edgeCount,
+    edgeMids: edgeMids && edgeMids.slice(0, edgeCount),
     centroids,
     adjacencyStart,
     adjacency,
@@ -228,8 +247,8 @@ export function buildTopology(mesh: MeshGeometry): Topology {
 export interface SurfaceBuffers {
   positions: Float32Array;
   cellIds: Uint32Array;
-  /** Distances to the face's edges at each vertex (4 x uint8, normalized), for shader-drawn element edges. */
-  edgeDistance: Uint8Array;
+  /** Distances to the face's edges at each vertex (4 x uint16, normalized), for shader-drawn element edges. */
+  edgeDistance: Uint16Array;
   index: Uint32Array;
   faceCount: number;
 }
@@ -241,8 +260,89 @@ export interface SurfaceOptions {
   shrink?: number;
 }
 
-const TRIANGLE_EDGE = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255];
-const QUAD_EDGE = [0, 255, 0, 255, 255, 0, 0, 255, 255, 0, 255, 0, 0, 255, 255, 0];
+/** Subdivisions per edge of a curved face or edge: as many as keep the drawing at about two million triangles or
+ * line segments, from 1 to 8. */
+function subdivisions(pieces: number, budget: number, power: number): number {
+  return Math.max(1, Math.min(8, Math.floor((budget / Math.max(1, pieces)) ** (1 / power))));
+}
+
+/** How a face is drawn: points on it, each a weighted sum of the face's nodes (its corners, then in a curved mesh the
+ * middle of each edge), their distances to the face's edges, and the triangles between them. */
+interface FacePattern {
+  nodes: number;
+  /** `nodes` weights per point. */
+  weights: Float64Array;
+  /** The distances to the 4 edges of a quad (u, 1 - u, v, 1 - v), or to the 3 of a triangle (its barycentric
+   * coordinates, and 1), per point, normalized to uint16. */
+  edge: Uint16Array;
+  triangles: Uint32Array;
+}
+
+const patterns = new Map<string, FacePattern>();
+
+/** The pattern of a quad or triangle face with \a s subdivisions per edge. Curved faces interpolate their corners and
+ * edge middles like VTK's quadratic quad (serendipity) and quadratic triangle, other faces their corners linearly. */
+function facePattern(quad: boolean, curved: boolean, s: number): FacePattern {
+  const key = `${quad} ${curved} ${s}`;
+  const known = patterns.get(key);
+  if (known) return known;
+  const weights: number[] = [];
+  const edge: number[] = [];
+  const triangles: number[] = [];
+  if (quad) {
+    for (let j = 0; j <= s; j++) {
+      for (let i = 0; i <= s; i++) {
+        const u = i / s;
+        const v = j / s;
+        if (curved) {
+          const x = 2 * u - 1;
+          const y = 2 * v - 1;
+          const corner = (cx: number, cy: number) => 0.25 * (1 + x * cx) * (1 + y * cy) * (x * cx + y * cy - 1);
+          weights.push(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1));
+          weights.push(0.5 * (1 - x * x) * (1 - y), 0.5 * (1 + x) * (1 - y * y), 0.5 * (1 - x * x) * (1 + y), 0.5 * (1 - x) * (1 - y * y));
+        } else {
+          weights.push((1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v);
+        }
+        edge.push(u, 1 - u, v, 1 - v);
+      }
+    }
+    for (let j = 0; j < s; j++) {
+      for (let i = 0; i < s; i++) {
+        const a = j * (s + 1) + i;
+        triangles.push(a, a + 1, a + s + 2, a, a + s + 2, a + s + 1);
+      }
+    }
+  } else {
+    const row = (j: number) => j * (s + 1) - (j * (j - 1)) / 2;
+    for (let j = 0; j <= s; j++) {
+      for (let i = 0; i <= s - j; i++) {
+        const l1 = i / s;
+        const l2 = j / s;
+        const l0 = Math.max(0, 1 - l1 - l2);
+        if (curved) weights.push(l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2, 4 * l2 * l0);
+        else weights.push(l0, l1, l2);
+        edge.push(l0, l1, l2, 1);
+      }
+    }
+    for (let j = 0; j < s; j++) {
+      for (let i = 0; i < s - j; i++) {
+        const a = row(j) + i;
+        const b = row(j + 1) + i;
+        triangles.push(a, a + 1, b);
+        if (i < s - j - 1) triangles.push(a + 1, b + 1, b);
+      }
+    }
+  }
+  const corners = quad ? 4 : 3;
+  const pattern = {
+    nodes: curved ? 2 * corners : corners,
+    weights: Float64Array.from(weights),
+    edge: Uint16Array.from(edge, (d) => Math.round(d * 65535)),
+    triangles: Uint32Array.from(triangles),
+  };
+  patterns.set(key, pattern);
+  return pattern;
+}
 
 export function buildSurface(mesh: MeshGeometry, topo: Topology, options: SurfaceOptions = {}): SurfaceBuffers {
   const { points } = mesh;
@@ -281,53 +381,58 @@ export function buildSurface(mesh: MeshGeometry, topo: Topology, options: Surfac
     }
   }
 
+  const mids = topo.faceMids;
+  const s = mids ? subdivisions(drawFace.length, 2e6, 2) : 1;
+  const quadPattern = facePattern(true, !!mids, s);
+  const trianglePattern = facePattern(false, !!mids, s);
   let vertexCount = 0;
   let indexCount = 0;
   for (const f of drawFace) {
-    const quad = topo.faceCorners[4 * f + 3] !== NONE;
-    vertexCount += quad ? 4 : 3;
-    indexCount += quad ? 6 : 3;
+    const pattern = topo.faceCorners[4 * f + 3] !== NONE ? quadPattern : trianglePattern;
+    vertexCount += pattern.weights.length / pattern.nodes;
+    indexCount += pattern.triangles.length;
   }
   const positions = new Float32Array(3 * vertexCount);
   const cellIds = new Uint32Array(vertexCount);
-  const edgeDistance = new Uint8Array(4 * vertexCount);
+  const edgeDistance = new Uint16Array(4 * vertexCount);
   const index = new Uint32Array(indexCount);
+  const nodes = new Uint32Array(8);
   let v = 0;
   let i = 0;
   for (let n = 0; n < drawFace.length; n++) {
     const f = drawFace[n];
     const cell = drawCell[n];
     const quad = topo.faceCorners[4 * f + 3] !== NONE;
+    const pattern = quad ? quadPattern : trianglePattern;
     const corners = quad ? 4 : 3;
+    for (let k = 0; k < pattern.nodes; k++) nodes[k] = 3 * (k < corners ? topo.faceCorners[4 * f + k] : mids![4 * f + k - corners]);
     const cx = topo.centroids[3 * cell];
     const cy = topo.centroids[3 * cell + 1];
     const cz = topo.centroids[3 * cell + 2];
-    const pattern = quad ? QUAD_EDGE : TRIANGLE_EDGE;
-    for (let k = 0; k < corners; k++) {
-      const p = 3 * topo.faceCorners[4 * f + k];
-      let x = points[p],
-        y = points[p + 1],
-        z = points[p + 2];
+    const count = pattern.weights.length / pattern.nodes;
+    for (let p = 0; p < count; p++) {
+      let x = 0,
+        y = 0,
+        z = 0;
+      for (let k = 0; k < pattern.nodes; k++) {
+        const w = pattern.weights[p * pattern.nodes + k];
+        x += w * points[nodes[k]];
+        y += w * points[nodes[k] + 1];
+        z += w * points[nodes[k] + 2];
+      }
       if (shrinking) {
         x = cx + shrink * (x - cx);
         y = cy + shrink * (y - cy);
         z = cz + shrink * (z - cz);
       }
-      positions[3 * (v + k)] = x;
-      positions[3 * (v + k) + 1] = y;
-      positions[3 * (v + k) + 2] = z;
-      cellIds[v + k] = cell;
-      for (let j = 0; j < 4; j++) edgeDistance[4 * (v + k) + j] = pattern[4 * k + j];
+      positions[3 * (v + p)] = x;
+      positions[3 * (v + p) + 1] = y;
+      positions[3 * (v + p) + 2] = z;
+      cellIds[v + p] = cell;
+      edgeDistance.set(pattern.edge.subarray(4 * p, 4 * p + 4), 4 * (v + p));
     }
-    index[i++] = v;
-    index[i++] = v + 1;
-    index[i++] = v + 2;
-    if (quad) {
-      index[i++] = v;
-      index[i++] = v + 2;
-      index[i++] = v + 3;
-    }
-    v += corners;
+    for (const t of pattern.triangles) index[i++] = v + t;
+    v += count;
   }
   return { positions, cellIds, edgeDistance, index, faceCount: drawFace.length };
 }
@@ -337,45 +442,65 @@ export interface LineBuffers {
   cellIds: Uint32Array;
 }
 
+/** Collects the lines of cells: from point \a a to point \a b, one straight segment, or \a s segments along the
+ * parabola through the middle point \a m (NONE for a straight line). */
+class LineWriter {
+  readonly positions: Float32Array;
+  readonly cellIds: Uint32Array;
+  private n = 0;
+
+  constructor(
+    private readonly points: Float32Array,
+    count: number,
+    private readonly s: number,
+  ) {
+    this.positions = new Float32Array(6 * count * s);
+    this.cellIds = new Uint32Array(2 * count * s);
+  }
+
+  add(cell: number, a: number, m: number, b: number) {
+    const { points, positions, s } = this;
+    for (let k = 0; k < s; k++) {
+      for (let end = 0; end < 2; end++) {
+        const t = (k + end) / s;
+        // The quadratic Lagrange polynomials of the ends and the middle.
+        const [wa, wm, wb] = m === NONE ? [1 - t, 0, t] : [(1 - t) * (1 - 2 * t), 4 * t * (1 - t), t * (2 * t - 1)];
+        for (let c = 0; c < 3; c++) {
+          let value = wa * points[3 * a + c] + wb * points[3 * b + c];
+          if (m !== NONE) value += wm * points[3 * m + c];
+          positions[3 * this.n + c] = value;
+        }
+        this.cellIds[this.n++] = cell;
+      }
+    }
+  }
+}
+
 /** All element edges of the visible cells (wireframe representation). */
 export function buildWireframe(mesh: MeshGeometry, topo: Topology, mask?: Uint8Array): LineBuffers {
-  const { points } = mesh;
   let count = 0;
   for (let e = 0; e < topo.edgeCount; e++) if (!mask || mask[topo.edgeCell[e]]) count++;
-  const positions = new Float32Array(6 * count);
-  const cellIds = new Uint32Array(2 * count);
-  let n = 0;
+  const lines = new LineWriter(mesh.points, count, topo.edgeMids ? subdivisions(count, 2e6, 1) : 1);
   for (let e = 0; e < topo.edgeCount; e++) {
     const cell = topo.edgeCell[e];
     if (mask && !mask[cell]) continue;
-    for (let k = 0; k < 2; k++) {
-      const p = 3 * topo.edges[2 * e + k];
-      positions.set([points[p], points[p + 1], points[p + 2]], 3 * (2 * n + k));
-      cellIds[2 * n + k] = cell;
-    }
-    n++;
+    lines.add(cell, topo.edges[2 * e], topo.edgeMids ? topo.edgeMids[e] : NONE, topo.edges[2 * e + 1]);
   }
-  return { positions, cellIds };
+  return { positions: lines.positions, cellIds: lines.cellIds };
 }
 
 /** The 1D cells as line segments (always drawn as lines). */
 export function buildLineCells(mesh: MeshGeometry, mask?: Uint8Array): LineBuffers {
-  const { points, cellTypes, connectivity, offsets } = mesh;
+  const { cellTypes, connectivity, offsets } = mesh;
   let count = 0;
   for (let c = 0; c < cellTypes.length; c++) if (cellTypes[c] === 1 && (!mask || mask[c])) count++;
-  const positions = new Float32Array(6 * count);
-  const cellIds = new Uint32Array(2 * count);
-  let n = 0;
+  const lines = new LineWriter(mesh.points, count, mesh.curved ? subdivisions(count, 2e6, 1) : 1);
   for (let c = 0; c < cellTypes.length; c++) {
     if (cellTypes[c] !== 1 || (mask && !mask[c])) continue;
-    for (let k = 0; k < 2; k++) {
-      const p = 3 * connectivity[offsets[c] + k];
-      positions.set([points[p], points[p + 1], points[p + 2]], 3 * (2 * n + k));
-      cellIds[2 * n + k] = c;
-    }
-    n++;
+    const start = offsets[c];
+    lines.add(c, connectivity[start], mesh.curved ? connectivity[start + 2] : NONE, connectivity[start + 1]);
   }
-  return { positions, cellIds };
+  return { positions: lines.positions, cellIds: lines.cellIds };
 }
 
 /** Points: the corners of 0D cells, or (forPoints) the centroid of every visible cell. */

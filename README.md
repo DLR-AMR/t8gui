@@ -41,7 +41,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Creating an object hides its input, as in ParaView.
 - **View:**
   - **Representations:** surface with edges, surface, wireframe, points, and vectors: an arrow in each element for element data with one component per dimension of the mesh, as long as its magnitude times a factor.
-  - **Rendering options:** opacity, shrink, clipping of whole elements, and thresholds on any field.
+  - **Rendering options:** opacity, shrink, curved elements (for geometries that are not linear: quadratic, through the middles of the edges mapped by the geometry, as t8code writes curved VTK files), clipping of whole elements, and thresholds on any field.
   - **Camera and export:** ±X/±Y/±Z/isometric views, perspective or orthographic projection, PNG screenshots.
 - **Coloring:**
   - **Fields:** refinement level, tree, MPI rank, element shape, element id (the space-filling-curve order), volume or element data.

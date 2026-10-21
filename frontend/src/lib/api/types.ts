@@ -69,6 +69,8 @@ export interface CmeshInfo {
   /** Trees owned by each rank; empty for a replicated cmesh, where every rank holds every tree. */
   trees_per_rank: number[];
   max_level: number;
+  /** A tree has a geometry that is not linear, so its elements can be drawn curved. */
+  curved_geometry: boolean;
 }
 
 export interface ForestInfo {

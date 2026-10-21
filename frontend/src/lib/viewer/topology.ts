@@ -96,3 +96,14 @@ export const SHAPE_EDGES: number[][][] = [
     [3, 4],
   ],
 ];
+
+/** For each face of each shape: the index in SHAPE_EDGES of the edge from face corner k to face corner k + 1. In a
+ * curved mesh, the middle of edge e of a cell follows its corners at position e. */
+export const FACE_EDGES: number[][][] = SHAPE_FACES.map((faces, shape) =>
+  faces.map((face) =>
+    face.map((a, k) => {
+      const b = face[(k + 1) % face.length];
+      return SHAPE_EDGES[shape].findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
+    }),
+  ),
+);

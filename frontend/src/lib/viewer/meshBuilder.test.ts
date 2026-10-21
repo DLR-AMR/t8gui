@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildArrows, buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
+import { buildArrows, buildLineCells, buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
 import { distinctColoring, elementDataAt, fieldOptions, fieldValues, legendTicks } from './coloring';
 import { representationOptions, vectorFields } from './display';
 import { HARD_CONFLICTS } from './colormaps';
@@ -80,6 +80,50 @@ describe('buildSurface', () => {
 
   it('builds the wireframe of all unique edges', () => {
     expect(buildWireframe(mesh, topo).positions.length).toBe(20 * 6);
+  });
+});
+
+/** A unit quad whose first edge bulges to y = -0.25 in the middle: corners, then the middles of its edges. */
+function curvedQuad(): MeshGeometry {
+  return {
+    points: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0.5, -0.25, 0, 1, 0.5, 0, 0.5, 1, 0, 0, 0.5, 0]),
+    cellTypes: Uint8Array.from([2]),
+    connectivity: Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7]),
+    offsets: Uint32Array.from([0, 8]),
+    curved: true,
+  };
+}
+
+describe('curved cells', () => {
+  it('subdivide faces through the middles of their edges and keep the edge distances', () => {
+    const mesh = curvedQuad();
+    const topo = buildTopology(mesh);
+    expect(Array.from(topo.faceMids!)).toEqual([4, 5, 6, 7]);
+    expect(Array.from(topo.centroids)).toEqual([0.5, 0.5, 0]);
+    const surface = buildSurface(mesh, topo);
+    // One face gets 8 subdivisions per edge: 9 x 9 points, two triangles per square.
+    expect(surface.positions.length).toBe(3 * 81);
+    expect(surface.index.length).toBe(3 * 2 * 64);
+    expect(Array.from(surface.positions.subarray(3 * 4, 3 * 4 + 3))).toEqual([0.5, -0.25, 0]);
+    expect(Array.from(surface.edgeDistance.subarray(4 * 4, 4 * 4 + 4))).toEqual([32768, 32768, 0, 65535]);
+  });
+
+  it('draw edges and 1D cells along parabolas', () => {
+    const mesh = curvedQuad();
+    const wireframe = buildWireframe(mesh, buildTopology(mesh));
+    expect(wireframe.positions.length).toBe(4 * 8 * 6);
+    const middle = wireframe.positions.slice(0, 48).filter((_, i) => i % 3 === 1);
+    expect(Math.min(...middle)).toBe(-0.25);
+    const line: MeshGeometry = {
+      points: Float32Array.from([0, 0, 0, 2, 0, 0, 1, 1, 0]),
+      cellTypes: Uint8Array.from([1]),
+      connectivity: Uint32Array.from([0, 1, 2]),
+      offsets: Uint32Array.from([0, 3]),
+      curved: true,
+    };
+    const lines = buildLineCells(line);
+    expect(lines.positions.length).toBe(8 * 6);
+    expect(Array.from(lines.positions.subarray(3 * 8, 3 * 8 + 3))).toEqual([1, 1, 0]);
   });
 });
 

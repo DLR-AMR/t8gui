@@ -57,10 +57,14 @@ export const api = {
 
   element: (id: number, element: number) => api.command<ElementDetails>('object.element', { id, element }),
 
-  /** The mesh payload of an object, or with \a rank the view of that process (its elements and ghosts). */
-  async mesh(id: number, rank: number | null = null, signal?: AbortSignal): Promise<ArrayBuffer> {
-    const query = rank === null ? '' : `?rank=${rank}`;
-    const response = await fetch(`/api/objects/${id}/mesh${query}`, { credentials: 'same-origin', signal });
+  /** The mesh payload of an object, or with \a rank the view of that process (its elements and ghosts); \a curved adds
+   * the middle of each edge. */
+  async mesh(id: number, rank: number | null = null, curved = false): Promise<ArrayBuffer> {
+    const query = new URLSearchParams();
+    if (rank !== null) query.set('rank', String(rank));
+    if (curved) query.set('curved', '1');
+    const search = query.toString();
+    const response = await fetch(`/api/objects/${id}/mesh${search ? `?${search}` : ''}`, { credentials: 'same-origin' });
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
       try {

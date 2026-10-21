@@ -31,6 +31,8 @@ export interface MeshPayload {
   connectivity: Uint32Array;
   /** Start of each cell in the connectivity; offsets[numCells] is the total length. */
   offsets: Uint32Array;
+  /** The corners of each cell are followed by the middle of each of its edges (VTK's quadratic cells). */
+  curved: boolean;
   fields: MeshField[];
   /** Which version of the object's element data the payload holds. */
   dataRevision: number;
@@ -58,6 +60,9 @@ export function cellOfElement(mesh: MeshPayload, id: number): number {
 
 /** Number of corners of each t8code shape (vertex, line, quad, triangle, hex, tet, prism, pyramid). */
 export const SHAPE_CORNERS = [1, 2, 4, 3, 8, 4, 6, 5];
+
+/** Number of nodes of each shape in a curved payload: its corners and the middle of each edge. */
+const SHAPE_NODES_CURVED = [1, 3, 8, 6, 20, 10, 15, 13];
 
 interface ArrayDescriptor {
   name: string;
@@ -108,8 +113,10 @@ export function decodePayload(buffer: ArrayBuffer): MeshPayload {
   };
 
   const cellTypes = geometry('cell_types') as Uint8Array;
+  const curved = !!header.curved;
+  const nodes = curved ? SHAPE_NODES_CURVED : SHAPE_CORNERS;
   const offsets = new Uint32Array(cellTypes.length + 1);
-  for (let i = 0; i < cellTypes.length; i++) offsets[i + 1] = offsets[i] + SHAPE_CORNERS[cellTypes[i]];
+  for (let i = 0; i < cellTypes.length; i++) offsets[i + 1] = offsets[i] + nodes[cellTypes[i]];
 
   const fields: MeshField[] = [];
   for (const { descriptor, values } of arrays.values()) {
@@ -139,6 +146,7 @@ export function decodePayload(buffer: ArrayBuffer): MeshPayload {
     cellTypes,
     connectivity: geometry('connectivity') as Uint32Array,
     offsets,
+    curved,
     fields,
     dataRevision: header.data_revision ?? 0,
     rank: header.rank ?? null,

@@ -30,7 +30,9 @@
  * The header lists the arrays (name, dtype, components, count, offset, role, ...). Geometry arrays:
  *   points        f32 x 3   unique points, relative to "origin" (f64, in the header)
  *   cell_types    u8        t8code shape of each cell (0 vertex ... 7 pyramid)
- *   connectivity  u32       point ids of each cell in VTK corner order, cells concatenated
+ *   connectivity  u32       point ids of each cell in VTK corner order, cells concatenated. With "curved": true in
+ *                           the header, the corners of a cell are followed by the middle of each of its edges, as in
+ *                           VTK's quadratic cells (VTK_QUADRATIC_QUAD, ...).
  * Field arrays (role "field"): tree_id (u32), level (u8, forests only), volume (f32), and for every field of element
  * data "data:<name>" (f64, with its components, "element_data": true). The header's "data_revision" tells which
  * version of the element data the payload holds.
@@ -46,12 +48,14 @@
 #include <vector>
 
 /** Build the mesh payload of an object. Collective; the payload is only filled on rank 0.
- * \param [in] rank  -1 for the whole object. For a forest, a process: only its leaves and then its ghost leaves, with
- *                   the arrays element_id (f64), mpi_rank (u32, the owner) and ghost (u8) per cell (role "cell"), and
- *                   "rank" and "num_local" in the header.
+ * \param [in] rank    -1 for the whole object. For a forest, a process: only its leaves and then its ghost leaves,
+ *                     with the arrays element_id (f64), mpi_rank (u32, the owner) and ghost (u8) per cell (role
+ *                     "cell"), and "rank" and "num_local" in the header.
+ * \param [in] curved  Add the middle of each edge, mapped through the geometry, to every cell.
  */
 void
-t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload, int rank = -1);
+t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char> &payload, int rank = -1,
+                    bool curved = false);
 
 /** Details of one element of a forest (or one tree of a cmesh): coordinates, level, neighbors, ...
  * Collective; the result is only valid on rank 0. \a gid must be a valid global id. */

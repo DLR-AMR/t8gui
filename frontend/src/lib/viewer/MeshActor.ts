@@ -22,7 +22,7 @@ export interface ThemeColors {
   selection: string;
 }
 
-function geometryFrom(positions: Float32Array, cellIds: Uint32Array, index?: Uint32Array, edge?: Uint8Array) {
+function geometryFrom(positions: Float32Array, cellIds: Uint32Array, index?: Uint32Array, edge?: Uint16Array) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('cellId', new THREE.BufferAttribute(cellIds, 1));

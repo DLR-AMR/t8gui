@@ -532,6 +532,15 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
       }
       args["rank"] = std::stoi (rank);
     }
+    /* ?curved=1: the middle of each edge too, to draw the elements curved. */
+    if (req.has_param ("curved")) {
+      const std::string curved = req.get_param_value ("curved");
+      if (curved != "0" && curved != "1") {
+        send_error (res, "curved must be 0 or 1");
+        return;
+      }
+      args["curved"] = curved == "1";
+    }
     t8gui_command_result result = app.session->execute ({ { "cmd", "object.mesh" }, { "args", args } }, false);
     if (!result.ok) {
       send_error (res, result.error, 404);

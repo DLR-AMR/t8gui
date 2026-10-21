@@ -40,6 +40,9 @@ export interface DisplaySettings {
   vectors?: { field: string; scale: number };
   /** Show only what this process holds, with its ghost elements; null (or missing in old settings): everything. */
   process?: number | null;
+  /** Draw the elements curved, through the middles of their edges mapped by the geometry (missing in old settings:
+   * straight). */
+  curved?: boolean;
   /** In the view of a process: draw its ghost elements, see-through with `ghostOpacity` (missing: yes, GHOST_OPACITY). */
   ghosts?: boolean;
   ghostOpacity?: number;
