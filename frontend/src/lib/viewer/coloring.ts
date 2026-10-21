@@ -434,15 +434,6 @@ export function computeColors(
   return { rgba, legend: { title: option.label, kind: 'continuous', colormap: settings.colormap, range: [lo, hi], logScale: log } };
 }
 
-/** Draw the ghost cells of a process's view faded towards the background, so its own elements stand out. */
-export function fadeGhosts(rgba: Uint8Array, ghost: Uint8Array, theme: Theme): void {
-  const background = theme === 'light' ? 255 : 30;
-  for (let cell = 0; cell < ghost.length; cell++) {
-    if (!ghost[cell]) continue;
-    for (let c = 0; c < 3; c++) rgba[4 * cell + c] = Math.round(0.4 * rgba[4 * cell + c] + 0.6 * background);
-  }
-}
-
 /** Mark selected cells in the alpha channel. */
 export function applySelection(rgba: Uint8Array, selected: Iterable<number>): void {
   for (let i = 3; i < rgba.length; i += 4) rgba[i] = 0;

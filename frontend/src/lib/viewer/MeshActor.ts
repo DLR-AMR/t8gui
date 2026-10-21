@@ -7,9 +7,9 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MeshPayload } from '../api/payload';
-import { applySelection, computeColors, fadeGhosts, fieldValues, type Legend } from './coloring';
+import { applySelection, computeColors, fieldValues, type Legend } from './coloring';
 import type { Theme } from './colormaps';
-import { SEE_THROUGH_OPACITY, vectorField, type DisplaySettings } from './display';
+import { GHOST_OPACITY, SEE_THROUGH_OPACITY, vectorField, type DisplaySettings } from './display';
 import type { BuildResult, LoadResult } from './mesh.worker';
 import type { ArrowBuffers } from './meshBuilder';
 import type { MeshWorkerClient } from './meshWorkerClient';
@@ -62,10 +62,12 @@ interface SeeThroughSpec {
   opacity: (display: DisplaySettings) => number;
 }
 
-/** What clip and threshold cut away with "see-through" on. */
+/** What clip and threshold cut away with "see-through" on; and the ghosts of a process's view, which are picked, so
+ * their data can be read. */
 const SEE_THROUGH: SeeThroughSpec[] = [
   { state: 2, pickable: false, opacity: (d) => d.clip.seeThroughOpacity ?? SEE_THROUGH_OPACITY },
   { state: 3, pickable: false, opacity: (d) => d.threshold.seeThroughOpacity ?? SEE_THROUGH_OPACITY },
+  { state: 4, pickable: true, opacity: (d) => d.ghostOpacity ?? GHOST_OPACITY },
 ];
 
 export class MeshActor {
@@ -133,13 +135,18 @@ export class MeshActor {
     return new THREE.Vector3(c[3 * cell], c[3 * cell + 1], c[3 * cell + 2]);
   }
 
-  /** How each cell is drawn, from the clip, threshold and hidden cells: 1 normally, 0 not at all, or the state of a
-   * see-through part (SEE_THROUGH). undefined: all normally. */
+  /** How each cell is drawn, from the ghosts, clip, threshold and hidden cells: 1 normally, 0 not at all, or the state
+   * of a see-through part (SEE_THROUGH). undefined: all normally. */
   private computeMask(): Uint8Array | undefined {
     const { clip, threshold, hidden } = this.display;
-    if (!clip.enabled && !threshold.enabled && hidden.length === 0) return undefined;
+    const ghost = this.mesh.ghost;
+    if (!clip.enabled && !threshold.enabled && hidden.length === 0 && !ghost) return undefined;
     const n = this.mesh.numCells;
     const mask = new Uint8Array(n).fill(1);
+    if (ghost) {
+      const shown = this.display.ghosts ?? true;
+      for (let i = 0; i < n; i++) if (ghost[i]) mask[i] = shown ? 4 : 0;
+    }
     // A cut-away cell becomes see-through if its filter says so (the first filter that cuts it decides how), unless
     // something hides it altogether.
     const cutAway = (i: number, seeThrough: boolean | undefined, state: number) => {
@@ -172,9 +179,9 @@ export class MeshActor {
     for (const cell of d.hidden) hiddenHash = (Math.imul(hiddenHash, 31) + cell) | 0;
     // The opacity of a see-through part is a uniform; changing it needs no new geometry.
     const filters = [d.clip, d.threshold].map((filter) => ({ ...filter, seeThroughOpacity: undefined }));
-    // The Vectors representation draws the arrows of one field (the cut parts get none) and the wireframe.
+    // The Vectors representation draws the arrows of one field (the see-through parts get none) and the wireframe.
     const vectors = d.representation === 'vectors' ? vectorField(this.mesh, d)?.name : undefined;
-    const key = JSON.stringify([d.representation, vectors, d.shrink, ...filters, d.hidden.length, hiddenHash]);
+    const key = JSON.stringify([d.representation, vectors, d.shrink, ...filters, d.ghosts, d.hidden.length, hiddenHash]);
     if (!force && key === this.builtKey) return false;
     this.builtKey = key;
     const version = ++this.buildVersion;
@@ -336,10 +343,10 @@ export class MeshActor {
   recolor(theme: ThemeColors) {
     const adjacency = { start: this.topology.adjacencyStart, list: this.topology.adjacency };
     const result = computeColors(this.mesh, this.display.coloring, theme.theme, adjacency, this.mask);
-    if (this.mesh.ghost) {
-      fadeGhosts(result.rgba, this.mesh.ghost, theme.theme);
+    if (this.mesh.rank !== null) {
       const ghosts = this.mesh.numCells - this.mesh.numLocal;
-      result.legend.note = `Process ${this.mesh.rank}: ${this.mesh.numLocal.toLocaleString()} elements and ${ghosts.toLocaleString()} ghosts (faded)`;
+      const shown = (this.display.ghosts ?? true) ? 'see-through' : 'hidden';
+      result.legend.note = `Process ${this.mesh.rank}: ${this.mesh.numLocal.toLocaleString()} elements and ${ghosts.toLocaleString()} ghosts (${shown})`;
     }
     this.baseColors = result.rgba;
     this.legend = result.legend;

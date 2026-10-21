@@ -16,6 +16,9 @@ const REPRESENTATIONS: { id: Representation; label: string }[] = [
 /** Opacity of a see-through part unless the display settings give one. */
 export const SEE_THROUGH_OPACITY = 0.2;
 
+/** Opacity of the ghosts of a process's view unless the display settings give one. */
+export const GHOST_OPACITY = 0.35;
+
 export interface DisplaySettings {
   representation: Representation;
   coloring: ColoringSettings;
@@ -37,6 +40,9 @@ export interface DisplaySettings {
   vectors?: { field: string; scale: number };
   /** Show only what this process holds, with its ghost elements; null (or missing in old settings): everything. */
   process?: number | null;
+  /** In the view of a process: draw its ghost elements, see-through with `ghostOpacity` (missing: yes, GHOST_OPACITY). */
+  ghosts?: boolean;
+  ghostOpacity?: number;
 }
 
 /** Defaults for an object: forests with several levels are colored by level, everything else by tree. */
@@ -54,6 +60,8 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     sfcCurve: false,
     vectors: { field: '', scale: 1 },
     process: null,
+    ghosts: true,
+    ghostOpacity: GHOST_OPACITY,
   };
 }
 

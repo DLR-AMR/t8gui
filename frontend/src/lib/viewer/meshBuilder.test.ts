@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildArrows, buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
-import { distinctColoring, elementDataAt, fadeGhosts, fieldOptions, fieldValues, legendTicks } from './coloring';
+import { distinctColoring, elementDataAt, fieldOptions, fieldValues, legendTicks } from './coloring';
 import { representationOptions, vectorFields } from './display';
 import { HARD_CONFLICTS } from './colormaps';
 import { cellOfElement, decodePayload, elementId, type MeshPayload } from '../api/payload';
@@ -204,13 +204,10 @@ describe('highlightPython', () => {
 });
 
 describe('process view', () => {
-  it('maps cells to element ids and fades the ghosts', () => {
-    const view = { numCells: 3, elementIds: [32, 33, 7], ghost: Uint8Array.from([0, 0, 1]) } as unknown as MeshPayload;
+  it('maps cells to element ids and back', () => {
+    const view = { numCells: 3, elementIds: [32, 33, 7] } as unknown as MeshPayload;
     expect([0, 1, 2].map((c) => elementId(view, c))).toEqual([32, 33, 7]);
     expect([7, 33, 5].map((id) => cellOfElement(view, id))).toEqual([2, 1, -1]);
-    const rgba = Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 200, 0]);
-    fadeGhosts(rgba, view.ghost!, 'light');
-    expect(Array.from(rgba)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 153, 193, 233, 0]);
   });
 });
 

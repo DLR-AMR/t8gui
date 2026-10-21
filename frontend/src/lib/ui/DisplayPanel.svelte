@@ -3,7 +3,7 @@
   import type { PipelineObject } from '../api/types';
   import { fieldOptions, fieldValues, valueRange } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
-  import { SEE_THROUGH_OPACITY, representationOptions, vectorField, vectorFields, type DisplaySettings, type Representation } from '../viewer/display';
+  import { GHOST_OPACITY, SEE_THROUGH_OPACITY, representationOptions, vectorField, vectorFields, type DisplaySettings, type Representation } from '../viewer/display';
   import FieldOptions from './FieldOptions.svelte';
   import Section from './Section.svelte';
 
@@ -118,13 +118,31 @@
           {/each}
         </select>
       </label>
+      <label class="field">
+        <span>Ghosts</span>
+        <span>
+          <input
+            type="checkbox"
+            checked={display.ghosts ?? true}
+            disabled={(display.process ?? null) === null || !object.info.ghosts}
+            onchange={(e) => update((d) => (d.ghosts = e.currentTarget.checked))}
+          /> show, see-through
+        </span>
+      </label>
+      {#if (display.process ?? null) !== null && object.info.ghosts && (display.ghosts ?? true)}
+        {@const opacity = display.ghostOpacity ?? GHOST_OPACITY}
+        <label class="field">
+          <span>Their opacity</span>
+          <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.ghostOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
+        </label>
+      {/if}
       <p class="muted note">
         {#if processes < 2}
           Needs at least 2 processes.
         {:else if !object.info.ghosts}
           This forest has no ghost layer, so a process shows only its own elements.
         {:else}
-          A process shows its elements and, faded, its ghost elements with the data t8code exchanged to them.
+          A process shows its elements and its ghost elements, with the data t8code exchanged to them.
         {/if}
       </p>
     </Section>
