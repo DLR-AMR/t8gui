@@ -4,7 +4,6 @@ add_executable (t8gui
   t8gui_events.cxx
   t8gui_files.cxx
   t8gui_http.cxx
-  t8gui_process.cxx
   t8gui_report.cxx
   t8gui_server_main.cxx
   t8gui_session.cxx)

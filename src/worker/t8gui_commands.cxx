@@ -17,10 +17,12 @@
 */
 
 #include "t8gui_commands.hxx"
+#include "t8gui_element_data.hxx"
 #include "t8gui_extract.hxx"
 #include "t8gui_forest_ops.hxx"
 #include "t8gui_info.hxx"
 #include "t8gui_mpi_utils.hxx"
+#include "t8gui_python.hxx"
 #include "t8gui_sources.hxx"
 
 #include <t8_forest/t8_forest_io.h>
@@ -36,6 +38,8 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
+#include <list>
 #include <set>
 #include <string>
 #include <sys/stat.h>
@@ -180,11 +184,17 @@ hello (t8gui_worker &worker)
            { "pids", pids },
            { "hostname", hostname },
            { "max_elements", worker.max_elements },
-           { "capabilities", { { "vtk", t8gui_have_vtk () }, { "occ", t8gui_have_occ () }, { "subelements", true } } },
+           { "capabilities",
+             { { "vtk", t8gui_have_vtk () },
+               { "occ", t8gui_have_occ () },
+               { "subelements", true },
+               /* Only rank 0 replies; the other ranks need not start Python. */
+               { "python", worker.rank == 0 ? t8gui_python_info (worker.python) : t8gui_json () } } },
            { "schemes", { "default", "standalone", "subelement" } },
            { "log_levels", levels },
            { "examples", t8gui_example_catalog () },
            { "cmesh_options", t8gui_cmesh_option_catalog () },
+           { "element_data", t8gui_element_data_catalog () },
            { "p4est", t8gui_p4est_catalog () } };
 }
 
@@ -202,10 +212,11 @@ add_cmesh (t8gui_worker &worker, t8_cmesh_t cmesh, const std::string &name, cons
   return t8gui_object_meta (worker.add (std::move (object)));
 }
 
-/** Store a new forest object and return its metadata. */
+/** Store a new forest object with the element data carried to it and return its metadata. */
 t8gui_json
 add_forest (t8gui_worker &worker, t8_forest_t forest, const t8gui_object &parent, t8gui_scheme_kind scheme, bool ghost,
-            bool balanced, const std::string &name, const t8gui_json &request)
+            bool balanced, const std::string &name, const t8gui_json &request,
+            std::vector<t8gui_element_data> data = {})
 {
   t8gui_object object;
   object.kind = t8gui_object_kind::forest;
@@ -216,9 +227,55 @@ add_forest (t8gui_worker &worker, t8_forest_t forest, const t8gui_object &parent
   object.balanced = balanced;
   object.name = name;
   object.source = { { "cmd", request.at ("cmd") }, { "args", request.at ("args") } };
+  object.data = std::move (data);
   object.info = t8gui_forest_info (worker, object, parent.info.at ("tree_classes"));
   return t8gui_object_meta (worker.add (std::move (object)));
 }
+
+/** The element data of a forest as data fields for t8code's VTK writer. A VTK vector has three components, so
+ * fields with two are padded with zeros and fields with more than three become one scalar per component. All
+ * scalars come before all vectors, since the writer of the .pvtu file expects that. */
+struct vtk_fields
+{
+  explicit vtk_fields (const t8gui_object &forest)
+  {
+    std::vector<t8_vtk_data_field_t> vectors;
+    for (const t8gui_element_data &field : forest.data) {
+      const size_t m = static_cast<size_t> (field.components);
+      const size_t count = field.values.size () / m;
+      if (m == 2 || m == 3) {
+        std::vector<double> &values = buffers.emplace_back (3 * count, 0.0);
+        for (size_t i = 0; i < count; ++i) {
+          std::copy_n (&field.values[m * i], m, &values[3 * i]);
+        }
+        vectors.push_back (make (T8_VTK_VECTOR, field.name, values));
+        continue;
+      }
+      for (size_t c = 0; c < m; ++c) {
+        std::vector<double> &values = buffers.emplace_back (count);
+        for (size_t i = 0; i < count; ++i) {
+          values[i] = field.values[m * i + c];
+        }
+        fields.push_back (
+          make (T8_VTK_SCALAR, m == 1 ? field.name : field.name + "_" + std::to_string (c + 1), values));
+      }
+    }
+    fields.insert (fields.end (), vectors.begin (), vectors.end ());
+  }
+
+  static t8_vtk_data_field_t
+  make (t8_vtk_data_type_t type, const std::string &name, std::vector<double> &values)
+  {
+    t8_vtk_data_field_t field {};
+    field.type = type;
+    std::snprintf (field.description, sizeof (field.description), "%s", name.c_str ());
+    field.data = values.data ();
+    return field;
+  }
+
+  std::list<std::vector<double>> buffers; /**< The values the fields point to; a list keeps them in place. */
+  std::vector<t8_vtk_data_field_t> fields;
+};
 
 std::string
 name_or (const t8gui_json &args, const std::string &fallback)
@@ -375,25 +432,51 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
       return fail (error);
     }
     if (cmd == "forest.discard_subelements") {
-      return forest->has_subelements ? true : fail ("the forest has no subelements");
+      if (!forest->has_subelements) {
+        return fail ("the forest has no subelements");
+      }
     }
-    if (cmd == "forest.adapt") {
-      return t8gui_adapt_validate (worker, *forest, args, error) ? true : fail (error);
+    else if (cmd == "forest.adapt") {
+      if (!t8gui_adapt_validate (worker, *forest, args, error)) {
+        return fail (error);
+      }
     }
-    if (forest->has_subelements) {
+    else if (forest->has_subelements) {
       return fail (
         "forests with subelements can only be viewed, adapted, exported or have their subelements discarded");
     }
-    if (cmd == "forest.remove_hanging_nodes") {
+    else if (cmd == "forest.remove_hanging_nodes") {
       if (forest->scheme != t8gui_scheme_kind::subelement) {
         return fail ("hanging nodes can only be resolved in forests built with the subelement scheme");
       }
-      return t8gui_resolves_hanging_nodes (worker, forest->info.at ("tree_classes"))
-               ? true
-               : fail ("the subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles");
+      if (!t8gui_resolves_hanging_nodes (worker, forest->info.at ("tree_classes"))) {
+        return fail ("the subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles");
+      }
     }
-    args["ghost"] = args.value ("ghost", true);
-    return true;
+    else {
+      args["ghost"] = args.value ("ghost", true);
+    }
+    error = t8gui_element_data_refusal (*forest, cmd, args);
+    return error.empty () ? true : fail (error);
+  }
+  if (cmd == "forest.add_data") {
+    if (lookup (worker, args, "forest", 1, error) == nullptr) {
+      return fail (error);
+    }
+    return t8gui_element_data_validate (worker, args, error) ? true : fail (error);
+  }
+  if (cmd == "forest.remove_data") {
+    const t8gui_object *forest = lookup (worker, args, "forest", 1, error);
+    if (forest == nullptr) {
+      return fail (error);
+    }
+    const std::string name = args.value ("name", "");
+    for (const t8gui_element_data &field : forest->data) {
+      if (field.name == name) {
+        return true;
+      }
+    }
+    return fail ("the forest has no element data named '" + name + "'");
   }
   if (cmd == "object.info" || cmd == "object.mesh" || cmd == "object.delete") {
     return lookup (worker, args, "id", -1, error) != nullptr ? true : fail (error);
@@ -533,7 +616,8 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
   }
   else if (cmd == "forest.adapt") {
     const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
-    t8_forest_t forest = t8gui_forest_adapt (worker, from, args);
+    std::vector<t8gui_element_data> data;
+    t8_forest_t forest = t8gui_forest_adapt (worker, from, args, data);
     const t8gui_json &criterion = args.at ("criterion");
     std::string what = criterion.at ("type").get<std::string> ();
     if (criterion.contains ("action")) {
@@ -541,22 +625,23 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     }
     /* Resolving hanging nodes balances the forest and builds the result without a ghost layer. */
     const bool resolved = args.at ("resolve_hanging_nodes").get<bool> ();
-    result
-      = add_forest (worker, forest, from, from.scheme, !resolved && args.at ("ghost").get<bool> (),
-                    resolved || args.at ("balance").get<bool> (), name_or (args, "Adapted (" + what + ")"), request);
+    result = add_forest (worker, forest, from, from.scheme, !resolved && args.at ("ghost").get<bool> (),
+                         resolved || args.at ("balance").get<bool> (), name_or (args, "Adapted (" + what + ")"),
+                         request, std::move (data));
   }
   else if (cmd == "forest.partition") {
     const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
     const bool ghost = args.at ("ghost").get<bool> ();
     t8_forest_t forest = t8gui_forest_partition (from.forest, ghost);
-    result
-      = add_forest (worker, forest, from, from.scheme, ghost, from.balanced, name_or (args, "Partitioned"), request);
+    result = add_forest (worker, forest, from, from.scheme, ghost, from.balanced, name_or (args, "Partitioned"),
+                         request, t8gui_element_data_partition (from.forest, forest, from.data));
   }
   else if (cmd == "forest.balance") {
     const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
     const bool ghost = args.at ("ghost").get<bool> ();
     t8_forest_t forest = t8gui_forest_balance (from.forest, ghost);
-    result = add_forest (worker, forest, from, from.scheme, ghost, true, name_or (args, "Balanced"), request);
+    result = add_forest (worker, forest, from, from.scheme, ghost, true, name_or (args, "Balanced"), request,
+                         t8gui_element_data_replace (from.forest, forest, from.data));
   }
   else if (cmd == "forest.remove_hanging_nodes") {
     const t8gui_object &from = *worker.find (args.at ("forest").get<int> ());
@@ -570,6 +655,25 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     t8_forest_t forest = t8gui_forest_discard_subelements (from.forest);
     result
       = add_forest (worker, forest, from, from.scheme, false, true, name_or (args, "Subelements discarded"), request);
+  }
+  else if (cmd == "forest.add_data") {
+    t8gui_object &object = *worker.find (args.at ("forest").get<int> ());
+    t8gui_element_data field;
+    ok = t8gui_element_data_compute (worker, object, args, field, error);
+    /* Change the forest only if every rank has its values. */
+    if (t8gui_all_ok (ok, worker.ctrl)) {
+      t8gui_element_data_set (object, std::move (field));
+      const t8gui_json tree_classes = object.info.at ("tree_classes");
+      object.info = t8gui_forest_info (worker, object, tree_classes);
+      result = t8gui_object_meta (object);
+    }
+  }
+  else if (cmd == "forest.remove_data") {
+    t8gui_object &object = *worker.find (args.at ("forest").get<int> ());
+    t8gui_element_data_remove (object, args.at ("name").get<std::string> ());
+    const t8gui_json tree_classes = object.info.at ("tree_classes");
+    object.info = t8gui_forest_info (worker, object, tree_classes);
+    result = t8gui_object_meta (object);
   }
   else if (cmd == "object.info") {
     result = t8gui_object_meta (*worker.find (args.at ("id").get<int> ()));
@@ -602,7 +706,9 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     if (object.kind == t8gui_object_kind::forest) {
       /* The VTK library writer mishandles subelements; use the ASCII writer for them. */
       const int ascii = object.has_subelements || !t8gui_have_vtk () ? 1 : 0;
-      written = t8_forest_write_vtk_ext (object.forest, prefix.c_str (), 1, 1, 1, 1, 0, 0, ascii, 0, nullptr);
+      vtk_fields fields (object);
+      written = t8_forest_write_vtk_ext (object.forest, prefix.c_str (), 1, 1, 1, 1, 0, 0, ascii,
+                                         static_cast<int> (fields.fields.size ()), fields.fields.data ());
     }
     else {
       written = t8_cmesh_vtk_write_file (object.cmesh, prefix.c_str ());
@@ -623,14 +729,14 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     result = { { "resident_bytes", t8gui_memory_usage (worker) } };
   }
 
-  /* Agree on the outcome so that a failure on one rank is reported, not silently ignored. */
-  const bool all_ok = t8gui_all_ok (ok, worker.ctrl);
+  /* Agree on the outcome so that a failure on one rank is reported with its reason, not silently ignored. */
+  const bool all_ok = t8gui_all_ok_with_error (ok, error, worker.ctrl);
   reply = { { "id", request.contains ("id") ? request.at ("id") : t8gui_json () }, { "ok", all_ok } };
   if (all_ok) {
     reply["result"] = result;
   }
   else {
-    reply["error"] = ok ? std::string ("the command failed on another process") : error;
+    reply["error"] = error;
     payload.clear ();
   }
 }

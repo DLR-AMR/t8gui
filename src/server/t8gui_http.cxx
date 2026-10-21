@@ -322,6 +322,7 @@ t8gui_install_routes (httplib::Server &server, t8gui_app &app)
     send_result (res, { { "examples", hello.value ("examples", json::array ()) },
                         { "p4est", hello.value ("p4est", json::array ()) },
                         { "cmesh_options", hello.value ("cmesh_options", json::array ()) },
+                        { "element_data", hello.value ("element_data", json::array ()) },
                         { "schemes", hello.value ("schemes", json::array ()) },
                         { "log_levels", hello.value ("log_levels", json::array ()) },
                         { "capabilities", hello.value ("capabilities", json::object ()) } });

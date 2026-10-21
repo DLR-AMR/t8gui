@@ -84,6 +84,8 @@ usage ()
     "  --max-elements <n>     refuse uniform refinements beyond n elements (default 50000000)\n"
     "  --max-upload-mb <n>    largest upload in MiB (default 2048)\n"
     "  --log-level <level>    t8code log level: debug, verbose, info, production, essential, error\n"
+    "  --python <exe>         Python for element data from Python functions (default python3); --no-python\n"
+    "                         switches them off\n"
     "  --report-dir <dir>     where crash reports are written (default: $XDG_STATE_HOME/t8gui/crash-reports or\n"
     "                         ~/.local/state/t8gui/crash-reports)\n"
     "  --open                 open the interface in a web browser\n"
@@ -241,6 +243,12 @@ main (int argc, char **argv)
     else if (arg == "--log-level") {
       config.log_level = value ();
     }
+    else if (arg == "--python") {
+      config.python = value ();
+    }
+    else if (arg == "--no-python") {
+      config.python.clear ();
+    }
     else if (arg == "--report-dir") {
       config.report_dir = value ();
     }
@@ -339,6 +347,7 @@ main (int argc, char **argv)
   session_config.runtime_dir = session_dir;
   session_config.max_elements = config.max_elements;
   session_config.log_level = config.log_level;
+  session_config.python = config.python;
   session_config.on_crash = [&app] (const nlohmann::json &crash) { return t8gui_write_crash_report (app, crash); };
   app.session = std::make_unique<t8gui_session> (session_config, app.events);
 
@@ -388,13 +397,20 @@ main (int argc, char **argv)
     /* 127.0.0.1 is not private to the user: every account and program on the machine can connect to it. */
     const bool loopback = config.host == "127.0.0.1" || config.host == "localhost" || config.host == "::1";
     const std::string address = config.host + ":" + std::to_string (port);
-    print_warning_box ({ "WARNING: t8gui runs without a token (--no-token).", "",
-                         loopback ? "Every user and every program on this machine can connect to"
-                                  : "Everyone who can reach this machine over the network can connect to",
-                         address + " without a password. They can open every file that you can",
-                         "read, write VTK files into your directories and run t8code as you.", "",
-                         loopback ? "Use --no-token only on a machine that nobody else uses."
-                                  : "Never use --no-token with --host on a shared network." });
+    std::vector<std::string> lines = { "WARNING: t8gui runs without a token (--no-token).", "",
+                                       loopback ? "Every user and every program on this machine can connect to"
+                                                : "Everyone who can reach this machine over the network can connect to",
+                                       address + " without a password. They can open every file that you can" };
+    if (config.python.empty ()) {
+      lines.push_back ("read, write VTK files into your directories and run t8code as you.");
+    }
+    else {
+      lines.insert (lines.end (), { "read, write VTK files into your directories, and run t8code and",
+                                    "Python code as you (--no-python switches Python off)." });
+    }
+    lines.insert (lines.end (), { "", loopback ? "Use --no-token only on a machine that nobody else uses."
+                                               : "Never use --no-token with --host on a shared network." });
+    print_warning_box (lines);
   }
   std::printf ("\n  Press Ctrl+C to stop.\n\n");
   std::fflush (stdout);

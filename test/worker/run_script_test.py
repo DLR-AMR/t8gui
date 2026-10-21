@@ -3,7 +3,7 @@
 """Run a worker command script under MPI and compare the replies with expected values.
 
 Usage: run_script_test.py --worker <t8gui-worker> --script <commands.json> --expected <expected.json>
-                          --data <dir> [--np N] [--mpiexec <cmd>] [--mpiexec-flags "<flags>"]
+                          --data <dir> [--np N] [--mpiexec <cmd>] [--mpiexec-flags "<flags>"] [--python <exe>]
 """
 
 import argparse
@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--np", type=int, default=1)
     parser.add_argument("--mpiexec", default="mpirun")
     parser.add_argument("--mpiexec-flags", default="")
+    parser.add_argument("--python", default=sys.executable, help="Python for element data from Python functions")
     args = parser.parse_args()
 
     with open(args.script) as f:
@@ -36,7 +37,7 @@ def main():
         script_path = f.name
     try:
         command = [args.mpiexec, "-n", str(args.np)] + shlex.split(args.mpiexec_flags)
-        command += [args.worker, "--script", script_path]
+        command += [args.worker, "--script", script_path, "--python", args.python]
         run = subprocess.run(command, capture_output=True, text=True, timeout=600)
     finally:
         os.unlink(script_path)
@@ -75,6 +76,15 @@ def main():
         for key in ("num_elements", "levels", "conforming", "subelements"):
             if key in want:
                 check(rid, key, info.get(key), want[key])
+        if "element_data" in want:
+            # {name: [[min, max] per component]}; the values are computed, so compare with a tolerance.
+            actual = {field["name"]: field["range"] for field in info.get("element_data", [])}
+            close = actual.keys() == want["element_data"].keys() and all(
+                len(actual[name]) == len(ranges)
+                and all(abs(a - w) <= 1e-12 for got, wanted in zip(actual[name], ranges) for a, w in zip(got, wanted))
+                for name, ranges in want["element_data"].items())
+            if not close:
+                failures.append(f"request {rid}: element data {actual!r}, expected {want['element_data']!r}")
         for key in ("num_cells", "num_points"):
             if key in want:
                 payload = reply.get("payload", {})
@@ -97,6 +107,10 @@ def main():
                 failures.append(f"request {rid}: no t8code_version")
             check(rid, "examples", len(result.get("examples", [])), want["hello"]["num_examples"])
             check(rid, "cmesh options", len(result.get("cmesh_options", [])), want["hello"]["num_cmesh_options"])
+            check(rid, "element data kinds", len(result.get("element_data", [])), want["hello"]["num_element_data"])
+            python = result.get("capabilities", {}).get("python", {})
+            if not python.get("version"):
+                failures.append(f"request {rid}: Python is not available: {python!r}")
             check(rid, "mpi_size", result.get("mpi_size"), args.np)
         if "options" in want:
             check(rid, "options", result.get("source", {}).get("args", {}).get("options"), want["options"])

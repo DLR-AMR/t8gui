@@ -165,6 +165,11 @@ keep_inputs (json &steps, const fs::path &session_dir, const fs::path &directory
   for (size_t i = 0; i < steps.size (); ++i) {
     const std::string cmd = steps[i].value ("cmd", "");
     json &args = steps[i]["args"];
+    if (cmd == "forest.add_data" && args.is_object () && args.value ("kind", "") == "python") {
+      notes.push_back ("- Step " + std::to_string (i + 1)
+                       + " runs Python code: it needs the modules the code imports and the files it reads");
+      continue;
+    }
     if ((cmd != "cmesh.msh" && cmd != "cmesh.vtk") || !args.is_object () || !args.contains ("path")
         || !args["path"].is_string ()) {
       continue;
@@ -516,7 +521,9 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
     launcher.replace (np_position, 4, std::to_string (np));
   }
   out << (launcher.empty () ? "" : launcher + " ") << app.config.worker << " --script replay.json --max-elements "
-      << app.config.max_elements << " --log-level " << app.config.log_level << "\n```\n\n";
+      << app.config.max_elements << " --log-level " << app.config.log_level
+      << (app.config.python.empty () || app.config.python == "python3" ? "" : " --python " + app.config.python)
+      << "\n```\n\n";
   if (!inputs.empty ()) {
     out << "Input files:\n\n";
     for (const std::string &note : inputs) {

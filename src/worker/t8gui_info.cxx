@@ -17,6 +17,7 @@
 */
 
 #include "t8gui_info.hxx"
+#include "t8gui_element_data.hxx"
 #include "t8gui_forest_ops.hxx"
 
 #include <t8_forest/t8_forest_geometrical.h>
@@ -168,7 +169,9 @@ t8gui_forest_info (t8gui_worker &worker, t8gui_object &object, const t8gui_json 
                       { "ghosts", object.has_ghosts },
                       { "balanced", object.balanced },
                       { "subelements", false },
-                      { "conforming", nullptr } };
+                      { "conforming", nullptr },
+                      { "element_data", t8gui_element_data_info (worker, object) },
+                      { "data_revision", object.data_revision } };
 
   if (object.scheme == t8gui_scheme_kind::subelement) {
     object.has_subelements = t8_forest_has_subelements (forest);

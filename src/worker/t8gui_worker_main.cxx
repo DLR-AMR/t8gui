@@ -23,7 +23,8 @@
  *   t8gui-worker --script <commands.json>                     run a JSON array of commands (for tests)
  *   t8gui-worker --selftest <file.msh> <dim> <level>          check an installation
  *
- * Options: --max-elements <n> (limit for uniform refinement), --log-level <level>.
+ * Options: --max-elements <n> (limit for uniform refinement), --log-level <level>, --python <interpreter> (for
+ * element data from Python functions, default python3) or --no-python.
  * The server passes a shared secret in the environment variable T8GUI_WORKER_SECRET; rank 0 sends it back in
  * its first frame so the server knows the connection is genuine.
  */
@@ -399,7 +400,8 @@ usage (const char *program)
                 "Usage: %s --connect unix:<path>|tcp:<host>:<port> [options]\n"
                 "       %s --script <commands.json> [options]\n"
                 "       %s --selftest <file.msh> <dim> <level>\n"
-                "Options: --max-elements <n>  --log-level debug|verbose|info|production|essential|error\n",
+                "Options: --max-elements <n>  --log-level debug|verbose|info|production|essential|error\n"
+                "         --python <interpreter>  --no-python\n",
                 program, program, program);
 }
 
@@ -432,7 +434,7 @@ main (int argc, char **argv)
   /* Our output goes through pipes to the server; flush it line by line. */
   setvbuf (stdout, nullptr, _IOLBF, 0);
 
-  std::string mode, target, log_level = "production";
+  std::string mode, target, log_level = "production", python = "python3";
   long long max_elements = 50000000;
   int selftest_dim = 0, selftest_level = 0;
   bool bad_usage = false;
@@ -454,6 +456,12 @@ main (int argc, char **argv)
     else if (arg == "--log-level" && i + 1 < argc) {
       log_level = argv[++i];
     }
+    else if (arg == "--python" && i + 1 < argc) {
+      python = argv[++i];
+    }
+    else if (arg == "--no-python") {
+      python.clear ();
+    }
     else {
       bad_usage = true;
     }
@@ -474,6 +482,7 @@ main (int argc, char **argv)
   sc_MPI_Comm_size (worker.comm, &worker.size);
   worker.package_id = sc_package_register (nullptr, SC_LP_DEFAULT, "t8gui", "t8gui worker");
   worker.max_elements = max_elements;
+  worker.python = python;
 
   int status = EXIT_FAILURE;
   if (bad_usage || mode.empty ()) {

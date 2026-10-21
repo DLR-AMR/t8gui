@@ -57,9 +57,12 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
 
 /** Adapt a forest by a validated criterion, optionally followed by partition and balance. In the subelement scheme,
  * existing subelements are discarded first (selected subelements stand for their element), and with
- * resolve_hanging_nodes the result is balanced and made conforming with new subelements. Collective. */
+ * resolve_hanging_nodes the result is balanced and made conforming with new subelements. Collective.
+ * \param [out] element_data  The element data of \a from, carried to the new forest (see t8gui_element_data.hxx).
+ */
 t8_forest_t
-t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from, const t8gui_json &args);
+t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from, const t8gui_json &args,
+                    std::vector<t8gui_element_data> &element_data);
 
 /** Repartition a forest (families are kept on one process). Collective. */
 t8_forest_t

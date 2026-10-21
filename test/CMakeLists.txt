@@ -21,7 +21,8 @@ if (T8GUI_BUILD_WORKER)
               --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/basic.json
               --expected ${CMAKE_CURRENT_SOURCE_DIR}/scripts/basic_expected.json
               --data ${CMAKE_CURRENT_SOURCE_DIR}/data
-              --np ${np} --mpiexec ${MPIEXEC_EXECUTABLE} "--mpiexec-flags=${T8GUI_TEST_MPIEXEC_FLAGS}")
+              --np ${np} --mpiexec ${MPIEXEC_EXECUTABLE} "--mpiexec-flags=${T8GUI_TEST_MPIEXEC_FLAGS}"
+              --python ${Python3_EXECUTABLE})
     set_tests_properties (worker_script_np${np} PROPERTIES PROCESSORS ${np} TIMEOUT 600)
   endforeach ()
 endif ()

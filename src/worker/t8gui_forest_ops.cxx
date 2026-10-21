@@ -17,6 +17,7 @@
 */
 
 #include "t8gui_forest_ops.hxx"
+#include "t8gui_element_data.hxx"
 
 #include <t8_element/t8_element.h>
 #include <t8_forest/t8_forest_geometrical.h>
@@ -431,10 +432,11 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
     error = "recursive refinement is limited to 10 levels beyond the current maximum level";
     return false;
   }
-  /* In the subelement scheme, adapting resolves the hanging nodes again unless asked not to. */
+  /* In the subelement scheme, adapting resolves the hanging nodes again unless asked not to, or unless element data
+   * has to follow (it can not follow subelements). */
   const bool resolvable = forest.scheme == t8gui_scheme_kind::subelement
                           && t8gui_resolves_hanging_nodes (worker, forest.info.at ("tree_classes"));
-  const bool resolve = args.value ("resolve_hanging_nodes", resolvable);
+  const bool resolve = args.value ("resolve_hanging_nodes", resolvable && forest.data.empty ());
   if (resolve && !resolvable) {
     error = forest.scheme == t8gui_scheme_kind::subelement
               ? "the subelement scheme resolves hanging nodes only in meshes of quadrilaterals and triangles"
@@ -456,7 +458,8 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
 }
 
 t8_forest_t
-t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const t8gui_json &args)
+t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const t8gui_json &args,
+                    std::vector<t8gui_element_data> &element_data)
 {
   const t8gui_json &criterion = args.at ("criterion");
   const std::string type = criterion.at ("type").get<std::string> ();
@@ -515,9 +518,15 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
     }
     source = discarded;
   }
+  /* Element data follows each step (t8gui_element_data_refusal excludes subelements, so nothing is discarded). */
+  const bool carry = !from_object.data.empty ();
+  element_data = from_object.data;
   t8_forest_t repartitioned = nullptr;
   if (may_coarsen && worker.size > 1) {
     repartitioned = partition_for_coarsening (source);
+    if (carry) {
+      element_data = t8gui_element_data_partition (source, repartitioned, element_data);
+    }
     source = repartitioned;
   }
   data.first_gid = t8_forest_get_first_local_leaf_element_id (source);
@@ -528,20 +537,42 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   t8_forest_set_user_data (forest, &data);
   t8_forest_ref (source);
   t8_forest_set_adapt (forest, source, adapt_callback, args.at ("recursive").get<bool> () ? 1 : 0);
-  /* As in t8code's mesh handle (mesh::commit), balancing repartitions in each round only if the forest is partitioned
-   * as well: t8_forest_commit repartitions the cmesh to match the new forest only for a set partition. */
   const bool partition = args.at ("partition").get<bool> ();
-  if (partition) {
-    t8_forest_set_partition (forest, nullptr, 1);
+  const bool ghost = args.at ("ghost").get<bool> ();
+  if (carry) {
+    /* As t8code's mesh handle (mesh::commit) does with element data: adapt and balance without repartitioning, so
+     * the elements stay on the processes of the source for t8_forest_iterate_replace, and partition afterwards. */
+    if (args.at ("balance").get<bool> ()) {
+      t8_forest_set_balance (forest, nullptr, 1);
+    }
+    if (ghost && !partition) {
+      t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+    }
+    t8_forest_commit (forest);
+    t8_forest_set_user_data (forest, nullptr);
+    element_data = t8gui_element_data_replace (source, forest, element_data);
+    if (partition) {
+      t8_forest_t partitioned = t8gui_forest_partition (forest, ghost);
+      element_data = t8gui_element_data_partition (forest, partitioned, element_data);
+      t8_forest_unref (&forest);
+      forest = partitioned;
+    }
   }
-  if (args.at ("balance").get<bool> ()) {
-    t8_forest_set_balance (forest, nullptr, partition ? 0 : 1);
+  else {
+    /* As in t8code's mesh handle (mesh::commit), balancing repartitions in each round only if the forest is
+     * partitioned as well: t8_forest_commit repartitions the cmesh to match the new forest only for a set partition. */
+    if (partition) {
+      t8_forest_set_partition (forest, nullptr, 1);
+    }
+    if (args.at ("balance").get<bool> ()) {
+      t8_forest_set_balance (forest, nullptr, partition ? 0 : 1);
+    }
+    if (ghost) {
+      t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+    }
+    t8_forest_commit (forest);
+    t8_forest_set_user_data (forest, nullptr);
   }
-  if (args.at ("ghost").get<bool> ()) {
-    t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
-  }
-  t8_forest_commit (forest);
-  t8_forest_set_user_data (forest, nullptr);
   if (repartitioned != nullptr) {
     t8_forest_unref (&repartitioned);
   }

@@ -57,6 +57,42 @@ t8gui_all_ok (bool local_ok, sc_MPI_Comm comm)
   return global == 1;
 }
 
+bool
+t8gui_all_ok_with_error (bool local_ok, std::string &error, sc_MPI_Comm comm)
+{
+  int rank, size;
+  sc_MPI_Comm_rank (comm, &rank);
+  sc_MPI_Comm_size (comm, &size);
+  const int candidate = local_ok ? size : rank;
+  int failed = size;
+  int mpiret = sc_MPI_Allreduce (&candidate, &failed, 1, sc_MPI_INT, sc_MPI_MIN, comm);
+  SC_CHECK_MPI (mpiret);
+  if (failed == size) {
+    return true;
+  }
+  if (failed != 0) {
+    long long length = static_cast<long long> (error.size ());
+    if (rank == failed) {
+      mpiret = sc_MPI_Send (&length, 1, sc_MPI_LONG_LONG_INT, 0, 4714, comm);
+      SC_CHECK_MPI (mpiret);
+      mpiret = sc_MPI_Send (error.data (), static_cast<int> (length), sc_MPI_CHAR, 0, 4715, comm);
+      SC_CHECK_MPI (mpiret);
+    }
+    else if (rank == 0) {
+      mpiret = sc_MPI_Recv (&length, 1, sc_MPI_LONG_LONG_INT, failed, 4714, comm, sc_MPI_STATUS_IGNORE);
+      SC_CHECK_MPI (mpiret);
+      error.resize (static_cast<size_t> (length));
+      mpiret
+        = sc_MPI_Recv (error.data (), static_cast<int> (length), sc_MPI_CHAR, failed, 4715, comm, sc_MPI_STATUS_IGNORE);
+      SC_CHECK_MPI (mpiret);
+    }
+  }
+  if (rank == 0 && error.empty ()) {
+    error = "the command failed on process " + std::to_string (failed);
+  }
+  return false;
+}
+
 void
 t8gui_gather_bytes (const std::vector<char> &local, std::vector<char> &global, std::vector<uint64_t> &sizes,
                     sc_MPI_Comm comm)

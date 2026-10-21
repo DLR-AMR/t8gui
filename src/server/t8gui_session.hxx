@@ -53,6 +53,7 @@ struct t8gui_session_config
   std::string runtime_dir;           /**< Private directory for the worker socket. */
   long long max_elements = 50000000;
   std::string log_level = "production";
+  std::string python = "python3"; /**< Passed to the worker; empty: --no-python. */
   int connect_timeout_s = 120;
   /** Called when the worker dies unexpectedly, or is killed while it runs a command (it may have hung), before the
    * new state is published. Gets the circumstances: t8gui_session::report_context and {message, command (the request

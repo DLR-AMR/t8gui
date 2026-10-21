@@ -1,10 +1,13 @@
 # The worker logic as a library, so tests can drive it without the server.
 add_library (t8gui_worker_core STATIC
   t8gui_commands.cxx
+  t8gui_element_data.cxx
   t8gui_extract.cxx
   t8gui_forest_ops.cxx
   t8gui_info.cxx
   t8gui_mpi_utils.cxx
+  t8gui_params.cxx
+  t8gui_python.cxx
   t8gui_sources.cxx
   t8gui_worker.cxx)
 target_include_directories (t8gui_worker_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

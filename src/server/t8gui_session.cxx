@@ -341,6 +341,12 @@ t8gui_session::start (int new_np, std::string &error)
   }
   argv.insert (argv.end (), { config.worker_path, "--connect", "unix:" + socket_path, "--max-elements",
                               std::to_string (config.max_elements), "--log-level", config.log_level });
+  if (config.python.empty ()) {
+    argv.push_back ("--no-python");
+  }
+  else {
+    argv.insert (argv.end (), { "--python", config.python });
+  }
   std::string command_line;
   for (const std::string &word : argv) {
     command_line += (command_line.empty () ? "" : " ") + word;

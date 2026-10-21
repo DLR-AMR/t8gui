@@ -71,6 +71,15 @@ t8gui_eclass_name (t8_eclass_t eclass);
 bool
 t8gui_eclass_from_name (const std::string &name, t8_eclass_t &eclass);
 
+/** A field of element data: \a components doubles per local leaf element, in the forest's leaf order. */
+struct t8gui_element_data
+{
+  std::string name;
+  int components = 1;
+  std::vector<double> values;
+  t8gui_json generator; /**< How the values were created: {kind, params}. */
+};
+
 /** One cmesh or forest of the pipeline. */
 struct t8gui_object
 {
@@ -88,6 +97,8 @@ struct t8gui_object
   bool balanced = false;              /**< The forest is known to be 2:1 balanced. */
   std::vector<t8_gloidx_t> ghost_ids; /**< Global ids of the ghost leaves, filled on demand (collectively). */
   bool ghost_ids_valid = false;
+  std::vector<t8gui_element_data> data; /**< Element data of a forest (see t8gui_element_data.hxx). */
+  int data_revision = 0;                /**< Counts the changes of \a data, so the GUI knows when to reload. */
 };
 
 /** The worker: MPI context, pipeline objects and schemes. */
@@ -99,6 +110,7 @@ struct t8gui_worker
   int size = 1;
   int package_id = -1;               /**< libsc package id of t8gui (for cmesh attributes). */
   long long max_elements = 50000000; /**< Refuse uniform refinements that would exceed this many elements. */
+  std::string python = "python3";    /**< Interpreter for Python element data; empty if switched off. */
   std::map<int, t8gui_object> objects;
   int next_id = 1;
 

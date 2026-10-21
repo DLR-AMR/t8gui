@@ -339,6 +339,20 @@ value_range (const std::vector<T> &values)
   return { static_cast<double> (*lo), static_cast<double> (*hi) };
 }
 
+/** Smallest and largest finite value (element data may contain infinities and NaNs). */
+t8gui_json
+finite_range (const std::vector<double> &values)
+{
+  double lo = std::numeric_limits<double>::infinity (), hi = -lo;
+  for (const double v : values) {
+    if (std::isfinite (v)) {
+      lo = std::min (lo, v);
+      hi = std::max (hi, v);
+    }
+  }
+  return lo <= hi ? t8gui_json ({ lo, hi }) : t8gui_json ({ 0, 0 });
+}
+
 double
 tet_volume (const double *a, const double *b, const double *c, const double *d)
 {
@@ -636,6 +650,11 @@ t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char
   if (is_forest) {
     t8gui_gather_vector (mesh.levels, levels, unused, worker.ctrl);
   }
+  /* Element data is stored in leaf order, the order of the cells. */
+  std::vector<std::vector<double>> data (object.data.size ());
+  for (size_t f = 0; f < object.data.size (); ++f) {
+    t8gui_gather_vector (object.data[f].values, data[f], unused, worker.ctrl);
+  }
   double lo[3], hi[3];
   int mpiret = sc_MPI_Allreduce (mesh.lo, lo, 3, sc_MPI_DOUBLE, sc_MPI_MIN, worker.ctrl);
   SC_CHECK_MPI (mpiret);
@@ -673,7 +692,8 @@ t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char
                         { "origin", { q.origin[0], q.origin[1], q.origin[2] } },
                         { "bbox", { lo[0], lo[1], lo[2], hi[0], hi[1], hi[2] } },
                         { "mpi_size", worker.size },
-                        { "cells_per_rank", is_forest ? t8gui_json (cell_counts) : cells_per_rank_of_cmesh } };
+                        { "cells_per_rank", is_forest ? t8gui_json (cell_counts) : cells_per_rank_of_cmesh },
+                        { "data_revision", object.data_revision } };
   payload_builder builder;
   builder.add ("points", "f32", 3, merged.points, { { "role", "geometry" } });
   builder.add ("cell_types", "u8", 1, shapes, { { "role", "geometry" } });
@@ -691,6 +711,15 @@ t8gui_mesh_payload (t8gui_worker &worker, t8gui_object &object, std::vector<char
                  { "kind", "continuous" },
                  { "label", dim == 1 ? "Length" : (dim == 2 ? "Area" : "Volume") },
                  { "range", value_range (volumes) } });
+  for (size_t f = 0; f < object.data.size (); ++f) {
+    const t8gui_element_data &field = object.data[f];
+    builder.add (("data:" + field.name).c_str (), "f64", field.components, data[f],
+                 { { "role", "field" },
+                   { "kind", "continuous" },
+                   { "label", field.name },
+                   { "element_data", true },
+                   { "range", finite_range (data[f]) } });
+  }
   builder.finish (header, payload);
 }
 

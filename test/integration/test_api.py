@@ -114,6 +114,18 @@ def decode_payload(data):
     return magic, version, header
 
 
+def data_array(client, object_id, name):
+    """Header entry and raw bytes of the element data array \a name in an object's mesh payload."""
+    status, data = client.request("GET", f"/api/objects/{object_id}/mesh")
+    check(status == 200, "mesh payload")
+    _, _, header = decode_payload(data)
+    start = 16 + struct.unpack("<I", data[8:12])[0]
+    entry = next((d for d in header["arrays"] if d["name"] == "data:" + name), None)
+    if entry is None:
+        return None, b""
+    return entry, data[start + entry["offset"]:start + entry["offset"] + 8 * entry["count"] * entry["components"]]
+
+
 def hanging_edges(client, object_id):
     """Edges of a 2D mesh in the unit square that belong to one cell but are not on the boundary."""
     status, data = client.request("GET", f"/api/objects/{object_id}/mesh")
@@ -244,6 +256,21 @@ def main():
         _, reply = client.json("GET", "/api/fs/list?path=/")
         check(reply["ok"] and reply["result"]["parent"] is None, "/ has no parent")
 
+        # Element data lives on the forest, comes with its mesh and is written to VTK files.
+        check([kind["id"] for kind in sources["result"]["element_data"]] == ["constant", "linear", "gaussian", "python"]
+              and bool(sources["result"]["capabilities"]["python"].get("version")),
+              "element data kinds and Python are available")
+        with_data = client.command("forest.add_data", forest=forest["id"], name="Gaussian", kind="gaussian", params={})
+        entry, gaussian = data_array(client, forest["id"], "Gaussian")
+        check(entry is not None and entry["dtype"] == "f64" and entry["count"] == 64 and entry["components"] == 1
+              and with_data["info"]["data_revision"] == 1, "the mesh payload holds the element data")
+        exported = tempfile.mkdtemp(prefix="t8gui-test-vtk-")
+        client.command("object.export_vtk", id=forest["id"], directory=exported, name="gaussian")
+        written = b"".join(open(os.path.join(exported, name), "rb").read() for name in os.listdir(exported)
+                           if name.endswith((".pvtu", ".vtu")))
+        check(b"Gaussian" in written, "the VTK files hold the element data")
+        shutil.rmtree(exported)
+
         _, before = client.json("GET", "/api/objects")
         counts = [o["info"]["num_elements"] for o in before["result"]]
 
@@ -254,10 +281,15 @@ def main():
         replayed = next(o for o in reply["result"]["objects"] if o["id"] == cmesh["id"])
         check(replayed["source"]["args"]["options"] == {"negative_volume_check": False},
               "replay keeps the cmesh options")
+        check(data_array(client, forest["id"], "Gaussian")[1] == gaussian,
+              "replay on another number of processes gives the same element data")
+        client.command("forest.remove_data", forest=forest["id"], name="Gaussian")
+        check(data_array(client, forest["id"], "Gaussian")[0] is None, "element data can be removed")
 
         # A rank crashes while the worker is idle: the job dies, the server notices, writes a crash report (libsc
         # prints a backtrace for SIGSEGV) and can restart and replay.
-        pipeline = ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh"]
+        pipeline = ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh", "forest.add_data",
+                    "forest.remove_data"]
         pids = reply["result"]["session"]["pids"]
         os.kill(pids[-1], signal.SIGSEGV)
         wait_for(lambda: client.json("GET", "/api/status")[1]["result"]["session"]["state"] == "crashed", 30,
@@ -288,7 +320,7 @@ def main():
         rank_pids = reply["result"]["session"]["pids"]
 
         _, state = client.json("GET", "/api/state")
-        check([e["cmd"] for e in state["result"]["journal"]] == pipeline, "journal holds the four pipeline steps")
+        check([e["cmd"] for e in state["result"]["journal"]] == pipeline, "journal holds the pipeline steps")
 
         # A report about a problem that did not crash the worker: what a crash report has except the command, and
         # what the user describes, with a screenshot.
@@ -329,7 +361,8 @@ def main():
               and session["state"] == "crashed", "a crash during a command fails the command")
         report, replay = read_report(session["crash_report"])
         check([step["cmd"] for step in replay[:-1]] == pipeline
-              and replay[-1] == {"id": 5, "cmd": "forest.uniform", "args": {"cmesh": cmesh["id"], "level": 5}}
+              and replay[-1] == {"id": len(pipeline) + 1, "cmd": "forest.uniform",
+                                 "args": {"cmesh": cmesh["id"], "level": 5}}
               and json.dumps({"args": replay[-1]["args"], "cmd": "forest.uniform"}, separators=(",", ":"),
                              sort_keys=True) in report,
               "the crash report names the command, and replay.json ends with it")

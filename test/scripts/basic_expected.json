@@ -1,5 +1,5 @@
 {
-  "1": { "hello": { "num_examples": 33, "num_cmesh_options": 1 } },
+  "1": { "hello": { "num_examples": 33, "num_cmesh_options": 1, "num_element_data": 4 } },
   "2": { "num_elements": 1 },
   "3": { "num_elements": 64, "levels": [0, 0, 64] },
   "4": { "num_cells": 64, "num_points": 125 },
@@ -50,5 +50,23 @@
   "50": { "num_elements": 784, "levels": [0, 784] },
   "51": { "error": "partition the cmesh again for this number of processes" },
   "52": { "error": "level must be an integer in [0, 29]" },
-  "53": { "error": "is not a cmesh" }
+  "53": { "error": "is not a cmesh" },
+  "54": {"num_elements": 1},
+  "55": {"num_elements": 16},
+  "56": {"element_data": {"x": [[0.125, 0.875]]}},
+  "57": {"num_elements": 4, "element_data": {"x": [[0.25, 0.75]]}},
+  "58": {"num_elements": 16, "element_data": {"x": [[0.25, 0.75]]}},
+  "59": {"num_elements": 4, "element_data": {"x": [[0.25, 0.75]]}},
+  "60": {"element_data": {"x": [[0.125, 0.875]], "py": [[0.125, 0.875], [0.125, 0.875], [2, 2]]}},
+  "61": {"error": "SyntaxError"},
+  "62": {"error": "returned 2 values, but the field has 1 components"},
+  "63": {"error": "element 13: Traceback"},
+  "64": {"error": "can not follow recursive adaptation"},
+  "65": {"error": "can not follow balancing a forest that is not balanced yet"},
+  "66": {"element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]]}},
+  "67": {"error": "no element data named 'x'"},
+  "68": {"num_elements": 19, "element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]]}},
+  "69": {"num_cells": 16},
+  "70": {"element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]], "g": [[0.10539922456186433, 0.7788007830714049]]}},
+  "71": {"num_elements": 14, "element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]], "g": [[0.10539922456186433, 0.7788007830714049]]}}
 }

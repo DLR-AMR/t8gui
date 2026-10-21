@@ -17,6 +17,7 @@
 */
 
 #include "t8gui_sources.hxx"
+#include "t8gui_params.hxx"
 
 #include <t8_cmesh/t8_cmesh_examples.h>
 #include <t8_cmesh/t8_cmesh_io/t8_cmesh_readmshfile.h>
@@ -37,19 +38,6 @@
 namespace
 {
 
-enum class param_type { integer, real, boolean, eclass };
-
-struct param_spec
-{
-  const char *name;
-  const char *label;
-  param_type type;
-  double default_value; /**< For eclass parameters: the default eclass. */
-  double min_value;
-  double max_value;
-  std::vector<t8_eclass_t> choices; /**< Allowed eclasses. */
-};
-
 using builder_t = std::function<void (t8_cmesh_t *pcmesh, const t8gui_json &p, sc_MPI_Comm comm, int package_id)>;
 using checker_t = std::function<std::string (const t8gui_json &p)>;
 
@@ -59,7 +47,7 @@ struct example_spec
   const char *label;
   const char *group;
   const char *description;
-  std::vector<param_spec> params;
+  std::vector<t8gui_param_spec> params;
   builder_t build;
   checker_t check; /**< Optional check of parameter combinations; returns an error message or "". */
 };
@@ -69,33 +57,6 @@ const std::vector<t8_eclass_t> all_eclasses = { T8_ECLASS_VERTEX, T8_ECLASS_LINE
 
 const std::vector<t8_eclass_t> pad_eclasses
   = { T8_ECLASS_LINE, T8_ECLASS_QUAD, T8_ECLASS_TRIANGLE, T8_ECLASS_HEX, T8_ECLASS_TET, T8_ECLASS_PRISM };
-
-param_spec
-eclass_param (t8_eclass_t default_eclass, const std::vector<t8_eclass_t> &choices = all_eclasses)
-{
-  return { "eclass", "Element class", param_type::eclass, static_cast<double> (default_eclass), 0, 0, choices };
-}
-
-param_spec
-int_param (const char *name, const char *label, int def, int min, int max)
-{
-  return {
-    name, label, param_type::integer, static_cast<double> (def), static_cast<double> (min), static_cast<double> (max),
-    {}
-  };
-}
-
-param_spec
-real_param (const char *name, const char *label, double def, double min, double max)
-{
-  return { name, label, param_type::real, def, min, max, {} };
-}
-
-param_spec
-bool_param (const char *name, const char *label, bool def)
-{
-  return { name, label, param_type::boolean, def ? 1.0 : 0.0, 0, 1, {} };
-}
 
 t8_eclass_t
 get_eclass (const t8gui_json &p)
@@ -146,7 +107,7 @@ examples ()
       "Single tree",
       "Basic",
       "One tree of the chosen element class.",
-      { eclass_param (T8_ECLASS_HEX) },
+      { t8gui_eclass_param (T8_ECLASS_HEX, all_eclasses) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_from_class (*c, get_eclass (p), comm);
       },
@@ -155,7 +116,7 @@ examples ()
       "Unit hypercube",
       "Basic",
       "The unit interval/square/cube built from trees of one class (2 triangles, 6 tets, 2 prisms, 3 pyramids).",
-      { eclass_param (T8_ECLASS_HEX), bool_param ("periodic", "Periodic", false) },
+      { t8gui_eclass_param (T8_ECLASS_HEX, all_eclasses), t8gui_bool_param ("periodic", "Periodic", false) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_hypercube (c, get_eclass (p), comm, 0, 0, get_bool (p, "periodic"));
       },
@@ -170,12 +131,13 @@ examples ()
       "Box of hypercubes",
       "Basic",
       "A box subdivided into nx x ny x nz hypercubes, each made of trees of the chosen class.",
-      { eclass_param (T8_ECLASS_HEX, pad_eclasses), real_param ("size_x", "Size x", 1.0, 1e-9, 1e9),
-        real_param ("size_y", "Size y", 1.0, 1e-9, 1e9), real_param ("size_z", "Size z", 1.0, 1e-9, 1e9),
-        int_param ("nx", "Cubes in x", 3, 1, 256), int_param ("ny", "Cubes in y", 2, 1, 256),
-        int_param ("nz", "Cubes in z", 2, 1, 256), bool_param ("periodic_x", "Periodic in x", false),
-        bool_param ("periodic_y", "Periodic in y", false), bool_param ("periodic_z", "Periodic in z", false),
-        bool_param ("axis_aligned", "Axis-aligned geometry (quad/hex only)", false) },
+      { t8gui_eclass_param (T8_ECLASS_HEX, pad_eclasses), t8gui_real_param ("size_x", "Size x", 1.0, 1e-9, 1e9),
+        t8gui_real_param ("size_y", "Size y", 1.0, 1e-9, 1e9), t8gui_real_param ("size_z", "Size z", 1.0, 1e-9, 1e9),
+        t8gui_int_param ("nx", "Cubes in x", 3, 1, 256), t8gui_int_param ("ny", "Cubes in y", 2, 1, 256),
+        t8gui_int_param ("nz", "Cubes in z", 2, 1, 256), t8gui_bool_param ("periodic_x", "Periodic in x", false),
+        t8gui_bool_param ("periodic_y", "Periodic in y", false),
+        t8gui_bool_param ("periodic_z", "Periodic in z", false),
+        t8gui_bool_param ("axis_aligned", "Axis-aligned geometry (quad/hex only)", false) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         const t8_eclass_t eclass = get_eclass (p);
         const int dim = t8_eclass_to_dimension[eclass];
@@ -204,8 +166,9 @@ examples ()
       "Brick (2D)",
       "Basic",
       "nx x ny quad trees, optionally periodic. The cmesh is partitioned.",
-      { int_param ("nx", "Trees in x", 4, 1, 2048), int_param ("ny", "Trees in y", 3, 1, 2048),
-        bool_param ("periodic_x", "Periodic in x", false), bool_param ("periodic_y", "Periodic in y", false) },
+      { t8gui_int_param ("nx", "Trees in x", 4, 1, 2048), t8gui_int_param ("ny", "Trees in y", 3, 1, 2048),
+        t8gui_bool_param ("periodic_x", "Periodic in x", false),
+        t8gui_bool_param ("periodic_y", "Periodic in y", false) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_brick_2d (*c, get_int (p, "nx"), get_int (p, "ny"), get_bool (p, "periodic_x"),
                                get_bool (p, "periodic_y"), comm);
@@ -215,9 +178,10 @@ examples ()
       "Brick (3D)",
       "Basic",
       "nx x ny x nz hex trees, optionally periodic. The cmesh is partitioned.",
-      { int_param ("nx", "Trees in x", 3, 1, 256), int_param ("ny", "Trees in y", 2, 1, 256),
-        int_param ("nz", "Trees in z", 2, 1, 256), bool_param ("periodic_x", "Periodic in x", false),
-        bool_param ("periodic_y", "Periodic in y", false), bool_param ("periodic_z", "Periodic in z", false) },
+      { t8gui_int_param ("nx", "Trees in x", 3, 1, 256), t8gui_int_param ("ny", "Trees in y", 2, 1, 256),
+        t8gui_int_param ("nz", "Trees in z", 2, 1, 256), t8gui_bool_param ("periodic_x", "Periodic in x", false),
+        t8gui_bool_param ("periodic_y", "Periodic in y", false),
+        t8gui_bool_param ("periodic_z", "Periodic in z", false) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_brick_3d (*c, get_int (p, "nx"), get_int (p, "ny"), get_int (p, "nz"), get_bool (p, "periodic_x"),
                                get_bool (p, "periodic_y"), get_bool (p, "periodic_z"), comm);
@@ -227,7 +191,7 @@ examples ()
       "Row of cubes",
       "Basic",
       "Unit cubes connected along the x-axis.",
-      { int_param ("num_trees", "Number of cubes", 8, 1, 100000) },
+      { t8gui_int_param ("num_trees", "Number of cubes", 8, 1, 100000) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int package_id) {
         t8_cmesh_new_row_of_cubes (*c, get_int (p, "num_trees"), 0, 0, comm, package_id);
       },
@@ -237,7 +201,7 @@ examples ()
       "Hybrid cube",
       "Hybrid",
       "A unit cube made of 6 tets, 6 prisms and 4 hexes.",
-      { bool_param ("periodic", "Periodic", false) },
+      { t8gui_bool_param ("periodic", "Periodic", false) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_hypercube_hybrid (*c, comm, get_bool (p, "periodic"));
       },
@@ -275,7 +239,7 @@ examples ()
       "Periodic unit cube",
       "Periodic",
       "Unit interval, square or cube, periodic in every direction.",
-      { int_param ("dim", "Dimension", 2, 1, 3) },
+      { t8gui_int_param ("dim", "Dimension", 2, 1, 3) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_periodic (*c, comm, get_int (p, "dim"));
       },
@@ -315,7 +279,7 @@ examples ()
       "Prism cake",
       "Special",
       "Prisms arranged around a common edge.",
-      { int_param ("num", "Number of prisms", 6, 3, 256) },
+      { t8gui_int_param ("num", "Number of prisms", 6, 3, 256) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_prism_cake (*c, comm, get_int (p, "num"));
       },
@@ -354,7 +318,7 @@ examples ()
       "Pyramid cake",
       "Special",
       "Pyramids arranged in a circle.",
-      { int_param ("num", "Number of pyramids", 6, 3, 256) },
+      { t8gui_int_param ("num", "Number of pyramids", 6, 3, 256) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_pyramid_cake (*c, comm, get_int (p, "num"));
       },
@@ -363,7 +327,7 @@ examples ()
       "Pyramid brick",
       "Special",
       "A row of cubes, each made of pyramids.",
-      { int_param ("num_cubes", "Number of cubes", 3, 1, 1000) },
+      { t8gui_int_param ("num_cubes", "Number of cubes", 3, 1, 1000) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_long_brick_pyramid (*c, comm, get_int (p, "num_cubes"));
       },
@@ -380,7 +344,7 @@ examples ()
       "Quadrangulated disk",
       "Curved",
       "A disk of quads with a curved boundary.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_quadrangulated_disk (*c, get_real (p, "radius"), comm);
       },
@@ -389,7 +353,7 @@ examples ()
       "Sphere (octahedron)",
       "Curved",
       "Triangulated spherical surface from an octahedron.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_triangulated_spherical_surface_octahedron (*c, get_real (p, "radius"), comm);
       },
@@ -398,7 +362,7 @@ examples ()
       "Sphere (icosahedron)",
       "Curved",
       "Triangulated spherical surface from an icosahedron.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_triangulated_spherical_surface_icosahedron (*c, get_real (p, "radius"), comm);
       },
@@ -407,7 +371,7 @@ examples ()
       "Sphere (cube, triangles)",
       "Curved",
       "Triangulated spherical surface from a cube.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_triangulated_spherical_surface_cube (*c, get_real (p, "radius"), comm);
       },
@@ -416,7 +380,7 @@ examples ()
       "Sphere (cube, quads)",
       "Curved",
       "Quadrangulated spherical surface.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_quadrangulated_spherical_surface (*c, get_real (p, "radius"), comm);
       },
@@ -425,9 +389,9 @@ examples ()
       "Prism shell (octahedron)",
       "Curved",
       "Spherical shell of prisms.",
-      { real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
-        real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9), int_param ("levels", "Patch levels", 1, 0, 5),
-        int_param ("layers", "Layers", 2, 1, 64) },
+      { t8gui_real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
+        t8gui_real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9),
+        t8gui_int_param ("levels", "Patch levels", 1, 0, 5), t8gui_int_param ("layers", "Layers", 2, 1, 64) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_prismed_spherical_shell_octahedron (*c, get_real (p, "inner_radius"), get_real (p, "thickness"),
                                                          get_int (p, "levels"), get_int (p, "layers"), comm);
@@ -437,9 +401,9 @@ examples ()
       "Prism shell (icosahedron)",
       "Curved",
       "Spherical shell of prisms.",
-      { real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
-        real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9), int_param ("levels", "Patch levels", 1, 0, 5),
-        int_param ("layers", "Layers", 2, 1, 64) },
+      { t8gui_real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
+        t8gui_real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9),
+        t8gui_int_param ("levels", "Patch levels", 1, 0, 5), t8gui_int_param ("layers", "Layers", 2, 1, 64) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_prismed_spherical_shell_icosahedron (*c, get_real (p, "inner_radius"), get_real (p, "thickness"),
                                                           get_int (p, "levels"), get_int (p, "layers"), comm);
@@ -449,9 +413,10 @@ examples ()
       "Cubed shell",
       "Curved",
       "Spherical shell of hexes on the six cube faces.",
-      { real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
-        real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9),
-        int_param ("trees", "Trees per patch direction", 2, 1, 64), int_param ("layers", "Layers", 2, 1, 64) },
+      { t8gui_real_param ("inner_radius", "Inner radius", 1.0, 1e-9, 1e9),
+        t8gui_real_param ("thickness", "Shell thickness", 0.25, 1e-9, 1e9),
+        t8gui_int_param ("trees", "Trees per patch direction", 2, 1, 64),
+        t8gui_int_param ("layers", "Layers", 2, 1, 64) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_cubed_spherical_shell (*c, get_real (p, "inner_radius"), get_real (p, "thickness"),
                                             get_int (p, "trees"), get_int (p, "layers"), comm);
@@ -461,7 +426,7 @@ examples ()
       "Cubed sphere",
       "Curved",
       "A full ball of hexes.",
-      { real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
+      { t8gui_real_param ("radius", "Radius", 1.0, 1e-9, 1e9) },
       [] (t8_cmesh_t *c, const t8gui_json &p, sc_MPI_Comm comm, int) {
         t8_cmesh_new_cubed_sphere (*c, get_real (p, "radius"), comm);
       },
@@ -599,44 +564,11 @@ t8gui_example_catalog ()
 {
   t8gui_json catalog = t8gui_json::array ();
   for (const example_spec &spec : examples ()) {
-    t8gui_json params = t8gui_json::array ();
-    for (const param_spec &ps : spec.params) {
-      t8gui_json param = { { "name", ps.name }, { "label", ps.label } };
-      switch (ps.type) {
-      case param_type::integer:
-        param["type"] = "int";
-        param["default"] = static_cast<int> (ps.default_value);
-        param["min"] = static_cast<int> (ps.min_value);
-        param["max"] = static_cast<int> (ps.max_value);
-        break;
-      case param_type::real:
-        param["type"] = "real";
-        param["default"] = ps.default_value;
-        param["min"] = ps.min_value;
-        param["max"] = ps.max_value;
-        break;
-      case param_type::boolean:
-        param["type"] = "bool";
-        param["default"] = ps.default_value != 0.0;
-        break;
-      case param_type::eclass: {
-        param["type"] = "eclass";
-        param["default"] = t8gui_eclass_name (static_cast<t8_eclass_t> (ps.default_value));
-        t8gui_json choices = t8gui_json::array ();
-        for (const t8_eclass_t eclass : ps.choices) {
-          choices.push_back (t8gui_eclass_name (eclass));
-        }
-        param["choices"] = choices;
-        break;
-      }
-      }
-      params.push_back (param);
-    }
     catalog.push_back ({ { "id", spec.id },
                          { "label", spec.label },
                          { "group", spec.group },
                          { "description", spec.description },
-                         { "params", params } });
+                         { "params", t8gui_params_describe (spec.params) } });
   }
   return catalog;
 }
@@ -659,85 +591,15 @@ t8gui_example_validate (const std::string &example, t8gui_json &params, std::str
     error = "unknown example '" + example + "'";
     return false;
   }
-  if (params.is_null ()) {
-    params = t8gui_json::object ();
-  }
-  if (!params.is_object ()) {
-    error = "params must be an object";
+  if (!t8gui_params_validate (spec->params, params, error)) {
     return false;
   }
-  t8gui_json normalized = t8gui_json::object ();
-  for (const param_spec &ps : spec->params) {
-    const bool given = params.contains (ps.name);
-    const t8gui_json &value = given ? params[ps.name] : t8gui_json ();
-    const std::string where = std::string ("parameter '") + ps.name + "'";
-    switch (ps.type) {
-    case param_type::integer: {
-      if (!given) {
-        normalized[ps.name] = static_cast<int> (ps.default_value);
-        break;
-      }
-      if (!value.is_number ()) {
-        error = where + " must be an integer";
-        return false;
-      }
-      const double v = value.get<double> ();
-      if (v != std::floor (v) || v < ps.min_value || v > ps.max_value) {
-        error = where + " must be an integer in [" + std::to_string (static_cast<int> (ps.min_value)) + ", "
-                + std::to_string (static_cast<int> (ps.max_value)) + "]";
-        return false;
-      }
-      normalized[ps.name] = static_cast<int> (v);
-      break;
-    }
-    case param_type::real: {
-      if (!given) {
-        normalized[ps.name] = ps.default_value;
-        break;
-      }
-      if (!value.is_number () || !std::isfinite (value.get<double> ()) || value.get<double> () < ps.min_value
-          || value.get<double> () > ps.max_value) {
-        error = where + " must be a number in [" + std::to_string (ps.min_value) + ", " + std::to_string (ps.max_value)
-                + "]";
-        return false;
-      }
-      normalized[ps.name] = value.get<double> ();
-      break;
-    }
-    case param_type::boolean:
-      if (!given) {
-        normalized[ps.name] = ps.default_value != 0.0;
-        break;
-      }
-      if (!value.is_boolean ()) {
-        error = where + " must be true or false";
-        return false;
-      }
-      normalized[ps.name] = value.get<bool> ();
-      break;
-    case param_type::eclass: {
-      if (!given) {
-        normalized[ps.name] = t8gui_eclass_name (static_cast<t8_eclass_t> (ps.default_value));
-        break;
-      }
-      t8_eclass_t eclass;
-      if (!value.is_string () || !t8gui_eclass_from_name (value.get<std::string> (), eclass)
-          || std::find (ps.choices.begin (), ps.choices.end (), eclass) == ps.choices.end ()) {
-        error = where + " is not an allowed element class";
-        return false;
-      }
-      normalized[ps.name] = t8gui_eclass_name (eclass);
-      break;
-    }
-    }
-  }
   if (spec->check) {
-    error = spec->check (normalized);
+    error = spec->check (params);
     if (!error.empty ()) {
       return false;
     }
   }
-  params = normalized;
   return true;
 }
 

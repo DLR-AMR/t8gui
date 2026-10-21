@@ -1,0 +1,394 @@
+/*
+  This file is part of t8gui, a web-based GUI for t8code.
+
+  t8gui is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  t8gui is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with t8gui; if not, write to the Free Software Foundation, Inc.,
+  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
+
+#include "t8gui_element_data.hxx"
+#include "t8gui_params.hxx"
+#include "t8gui_python.hxx"
+
+#include <t8_forest/t8_forest_geometrical.h>
+#include <t8_forest/t8_forest_iterate.h>
+#include <t8_forest/t8_forest_partition.h>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace
+{
+
+/** Values beyond this are refused as parameters (they would only overflow). */
+constexpr double big = 1e12;
+
+struct kind_spec
+{
+  const char *id;
+  const char *label;
+  const char *description;
+  std::vector<t8gui_param_spec> params;
+};
+
+const std::vector<kind_spec> &
+kinds ()
+{
+  static const std::vector<kind_spec> list = {
+    { "constant",
+      "Constant",
+      "The same value on every element.",
+      { t8gui_real_param ("value", "Value", 1, -big, big) } },
+    { "linear",
+      "Linear",
+      "a x + b y + c z + d of the element center.",
+      { t8gui_real_param ("a", "a", 1, -big, big), t8gui_real_param ("b", "b", 0, -big, big),
+        t8gui_real_param ("c", "c", 0, -big, big), t8gui_real_param ("d", "d", 0, -big, big) } },
+    { "gaussian",
+      "Gaussian",
+      "amplitude exp (-r² / (2 width²)), where r is the distance of the element center from the center.",
+      { t8gui_real_param ("center_x", "Center x", 0.5, -big, big),
+        t8gui_real_param ("center_y", "Center y", 0.5, -big, big),
+        t8gui_real_param ("center_z", "Center z", 0.5, -big, big),
+        t8gui_real_param ("width", "Width", 0.25, 1e-12, big),
+        t8gui_real_param ("amplitude", "Amplitude", 1, -big, big) } },
+    { "python",
+      "Custom (Python function)",
+      "Python functions compute the value of every element from its center, level, id and shape.",
+      { t8gui_int_param ("components", "Components", 1, 1, 16),
+        t8gui_text_param ("setup", "Setup", t8gui_python_setup_template),
+        t8gui_text_param ("element", "Element", t8gui_python_element_template) } },
+  };
+  return list;
+}
+
+const kind_spec *
+find_kind (const std::string &id)
+{
+  for (const kind_spec &spec : kinds ()) {
+    if (id == spec.id) {
+      return &spec;
+    }
+  }
+  return nullptr;
+}
+
+/** Center, level, global id and shape of every local leaf, in leaf order. */
+t8gui_python_elements
+local_elements (t8_forest_t forest)
+{
+  t8gui_python_elements elements;
+  const size_t num_local = static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest));
+  elements.centers.reserve (3 * num_local);
+  elements.levels.reserve (num_local);
+  elements.ids.reserve (num_local);
+  elements.shapes.reserve (num_local);
+  const t8_scheme *scheme = t8_forest_get_scheme (forest);
+  const t8_gloidx_t first = t8_forest_get_first_local_leaf_element_id (forest);
+  const t8_locidx_t num_trees = t8_forest_get_num_local_trees (forest);
+  for (t8_locidx_t itree = 0; itree < num_trees; ++itree) {
+    const t8_eclass_t tree_class = t8_forest_get_tree_class (forest, itree);
+    const t8_locidx_t offset = t8_forest_get_tree_element_offset (forest, itree);
+    const t8_locidx_t num_elements = t8_forest_get_tree_num_leaf_elements (forest, itree);
+    for (t8_locidx_t ielem = 0; ielem < num_elements; ++ielem) {
+      const t8_element_t *element = t8_forest_get_leaf_element_in_tree (forest, itree, ielem);
+      double center[3];
+      t8_forest_element_centroid (forest, itree, element, center);
+      elements.centers.insert (elements.centers.end (), center, center + 3);
+      elements.levels.push_back (scheme->element_get_level (tree_class, element));
+      elements.ids.push_back (first + offset + ielem);
+      elements.shapes.push_back (static_cast<uint8_t> (scheme->element_get_shape (tree_class, element)));
+    }
+  }
+  return elements;
+}
+
+/** The fields of \a forest_old and the new fields of \a forest_new, for the replace callback. */
+struct replace_context
+{
+  const std::vector<t8gui_element_data> *from;
+  std::vector<t8gui_element_data> *to;
+};
+
+void
+replace_callback (t8_forest_t forest_old, t8_forest_t forest_new, t8_locidx_t which_tree, const t8_eclass_t,
+                  const t8_scheme_c *, const int refine, const int num_outgoing, const t8_locidx_t first_outgoing,
+                  const int num_incoming, const t8_locidx_t first_incoming)
+{
+  /* A removed element has no successor (first_incoming is -1). */
+  if (refine == -2) {
+    return;
+  }
+  const replace_context &context = *static_cast<const replace_context *> (t8_forest_get_user_data (forest_new));
+  /* The indices are local to the tree. */
+  const size_t old_index
+    = static_cast<size_t> (t8_forest_get_tree_element_offset (forest_old, which_tree) + first_outgoing);
+  const size_t new_index
+    = static_cast<size_t> (t8_forest_get_tree_element_offset (forest_new, which_tree) + first_incoming);
+  for (size_t f = 0; f < context.from->size (); ++f) {
+    const size_t m = static_cast<size_t> ((*context.from)[f].components);
+    const double *in = (*context.from)[f].values.data () + m * old_index;
+    double *out = (*context.to)[f].values.data () + m * new_index;
+    if (refine == -1) {
+      /* A family becomes its parent: the mean of the family. */
+      for (size_t c = 0; c < m; ++c) {
+        double sum = 0;
+        for (int k = 0; k < num_outgoing; ++k) {
+          sum += in[k * m + c];
+        }
+        out[c] = sum / num_outgoing;
+      }
+      continue;
+    }
+    /* Unchanged, or refined into its children: the children take the value of their parent. */
+    for (int k = 0; k < num_incoming; ++k) {
+      std::copy_n (in, m, out + k * m);
+    }
+  }
+}
+
+/** Empty fields with the names of \a data, sized for the local leaves of \a forest. */
+std::vector<t8gui_element_data>
+empty_like (const std::vector<t8gui_element_data> &data, t8_forest_t forest)
+{
+  const size_t num_local = static_cast<size_t> (t8_forest_get_local_num_leaf_elements (forest));
+  std::vector<t8gui_element_data> result;
+  for (const t8gui_element_data &field : data) {
+    result.push_back ({ field.name, field.components,
+                        std::vector<double> (num_local * static_cast<size_t> (field.components)), field.generator });
+  }
+  return result;
+}
+
+}  // namespace
+
+t8gui_json
+t8gui_element_data_catalog ()
+{
+  t8gui_json catalog = t8gui_json::array ();
+  for (const kind_spec &spec : kinds ()) {
+    catalog.push_back ({ { "id", spec.id },
+                         { "label", spec.label },
+                         { "description", spec.description },
+                         { "params", t8gui_params_describe (spec.params) } });
+  }
+  return catalog;
+}
+
+bool
+t8gui_element_data_validate (const t8gui_worker &worker, t8gui_json &args, std::string &error)
+{
+  const kind_spec *spec = find_kind (args.value ("kind", ""));
+  if (spec == nullptr) {
+    error = "unknown kind of element data '" + args.value ("kind", "") + "'";
+    return false;
+  }
+  if (spec->id == std::string ("python") && worker.python.empty ()) {
+    error = "Python is switched off (t8gui was started with --no-python)";
+    return false;
+  }
+  const std::string name = args.value ("name", spec->label);
+  if (name.empty () || name.size () > 200) {
+    error = "the name of the element data must have 1 to 200 characters";
+    return false;
+  }
+  t8gui_json params = args.value ("params", t8gui_json::object ());
+  if (!t8gui_params_validate (spec->params, params, error)) {
+    return false;
+  }
+  args["name"] = name;
+  args["params"] = params;
+  return true;
+}
+
+bool
+t8gui_element_data_compute (const t8gui_worker &worker, const t8gui_object &forest, const t8gui_json &args,
+                            t8gui_element_data &field, std::string &error)
+{
+  const std::string kind = args.at ("kind").get<std::string> ();
+  const t8gui_json &p = args.at ("params");
+  field.name = args.at ("name").get<std::string> ();
+  field.generator = { { "kind", kind }, { "params", p } };
+  const t8gui_python_elements elements = local_elements (forest.forest);
+  const size_t count = elements.levels.size ();
+  if (kind == "python") {
+    field.components = p.at ("components").get<int> ();
+    return t8gui_python_run (worker.python, p.at ("setup").get<std::string> (), p.at ("element").get<std::string> (),
+                             field.components, elements, field.values, error);
+  }
+  field.components = 1;
+  field.values.resize (count);
+  for (size_t i = 0; i < count; ++i) {
+    const double *x = &elements.centers[3 * i];
+    if (kind == "constant") {
+      field.values[i] = p.at ("value").get<double> ();
+    }
+    else if (kind == "linear") {
+      field.values[i] = p.at ("a").get<double> () * x[0] + p.at ("b").get<double> () * x[1]
+                        + p.at ("c").get<double> () * x[2] + p.at ("d").get<double> ();
+    }
+    else {
+      const double dx = x[0] - p.at ("center_x").get<double> ();
+      const double dy = x[1] - p.at ("center_y").get<double> ();
+      const double dz = x[2] - p.at ("center_z").get<double> ();
+      const double width = p.at ("width").get<double> ();
+      field.values[i]
+        = p.at ("amplitude").get<double> () * std::exp (-(dx * dx + dy * dy + dz * dz) / (2 * width * width));
+    }
+  }
+  return true;
+}
+
+void
+t8gui_element_data_set (t8gui_object &forest, t8gui_element_data &&field)
+{
+  const auto same = std::find_if (forest.data.begin (), forest.data.end (),
+                                  [&field] (const t8gui_element_data &other) { return other.name == field.name; });
+  if (same != forest.data.end ()) {
+    *same = std::move (field);
+  }
+  else {
+    forest.data.push_back (std::move (field));
+  }
+  ++forest.data_revision;
+}
+
+bool
+t8gui_element_data_remove (t8gui_object &forest, const std::string &name)
+{
+  const auto same = std::find_if (forest.data.begin (), forest.data.end (),
+                                  [&name] (const t8gui_element_data &other) { return other.name == name; });
+  if (same == forest.data.end ()) {
+    return false;
+  }
+  forest.data.erase (same);
+  ++forest.data_revision;
+  return true;
+}
+
+t8gui_json
+t8gui_element_data_info (const t8gui_worker &worker, const t8gui_object &forest)
+{
+  /* The minima and the negated maxima of all components of all fields, reduced at once. */
+  std::vector<double> local;
+  for (const t8gui_element_data &field : forest.data) {
+    const size_t m = static_cast<size_t> (field.components);
+    std::vector<double> lo (m, std::numeric_limits<double>::infinity ());
+    std::vector<double> neg_hi (m, std::numeric_limits<double>::infinity ());
+    for (size_t i = 0; i < field.values.size (); ++i) {
+      const double v = field.values[i];
+      if (std::isfinite (v)) {
+        lo[i % m] = std::min (lo[i % m], v);
+        neg_hi[i % m] = std::min (neg_hi[i % m], -v);
+      }
+    }
+    local.insert (local.end (), lo.begin (), lo.end ());
+    local.insert (local.end (), neg_hi.begin (), neg_hi.end ());
+  }
+  std::vector<double> global (local.size ());
+  if (!local.empty ()) {
+    const int mpiret = sc_MPI_Allreduce (local.data (), global.data (), static_cast<int> (local.size ()), sc_MPI_DOUBLE,
+                                         sc_MPI_MIN, worker.ctrl);
+    SC_CHECK_MPI (mpiret);
+  }
+  t8gui_json info = t8gui_json::array ();
+  size_t position = 0;
+  for (const t8gui_element_data &field : forest.data) {
+    const size_t m = static_cast<size_t> (field.components);
+    t8gui_json range = t8gui_json::array ();
+    for (size_t c = 0; c < m; ++c) {
+      const double lo = global[position + c];
+      const double hi = -global[position + m + c];
+      range.push_back (std::isfinite (lo) ? t8gui_json ({ lo, hi }) : t8gui_json ());
+    }
+    position += 2 * m;
+    info.push_back ({ { "name", field.name },
+                      { "components", field.components },
+                      { "range", range },
+                      { "generator", field.generator } });
+  }
+  return info;
+}
+
+std::string
+t8gui_element_data_refusal (const t8gui_object &forest, const std::string &cmd, const t8gui_json &args)
+{
+  if (forest.data.empty ()) {
+    return "";
+  }
+  std::string operation;
+  if (cmd == "forest.adapt") {
+    if (forest.has_subelements) {
+      operation = "the adaptation of a forest with subelements";
+    }
+    else if (args.at ("recursive").get<bool> ()) {
+      operation = "recursive adaptation";
+    }
+    else if (args.at ("balance").get<bool> () && !forest.balanced) {
+      operation = "balancing a forest that is not balanced yet";
+    }
+    else if (args.at ("resolve_hanging_nodes").get<bool> ()) {
+      operation = "the resolution of hanging nodes";
+    }
+  }
+  else if (cmd == "forest.balance" && !forest.balanced) {
+    operation = "balancing a forest that is not balanced yet";
+  }
+  else if (cmd == "forest.remove_hanging_nodes") {
+    operation = "the resolution of hanging nodes";
+  }
+  else if (cmd == "forest.discard_subelements") {
+    operation = "the removal of subelements";
+  }
+  if (operation.empty ()) {
+    return "";
+  }
+  return "t8code carries element data only between elements that are equal, children or parents of each other "
+         "(t8_forest_iterate_replace), so element data can not follow "
+         + operation + "; remove the element data first";
+}
+
+std::vector<t8gui_element_data>
+t8gui_element_data_replace (t8_forest_t from, t8_forest_t to, const std::vector<t8gui_element_data> &data)
+{
+  if (data.empty ()) {
+    return {};
+  }
+  std::vector<t8gui_element_data> result = empty_like (data, to);
+  replace_context context { &data, &result };
+  void *previous = t8_forest_get_user_data (to);
+  t8_forest_set_user_data (to, &context);
+  t8_forest_iterate_replace (to, from, replace_callback);
+  t8_forest_set_user_data (to, previous);
+  return result;
+}
+
+std::vector<t8gui_element_data>
+t8gui_element_data_partition (t8_forest_t from, t8_forest_t to, const std::vector<t8gui_element_data> &data)
+{
+  if (data.empty ()) {
+    return {};
+  }
+  std::vector<t8gui_element_data> result = empty_like (data, to);
+  for (size_t f = 0; f < data.size (); ++f) {
+    const size_t size = sizeof (double) * static_cast<size_t> (data[f].components);
+    sc_array_t in, out;
+    sc_array_init_data (&in, const_cast<double *> (data[f].values.data ()), size,
+                        static_cast<size_t> (t8_forest_get_local_num_leaf_elements (from)));
+    sc_array_init_data (&out, result[f].values.data (), size,
+                        static_cast<size_t> (t8_forest_get_local_num_leaf_elements (to)));
+    t8_forest_partition_data (from, to, &in, &out);
+  }
+  return result;
+}

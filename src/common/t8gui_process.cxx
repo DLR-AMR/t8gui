@@ -25,6 +25,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -33,7 +34,7 @@ extern char **environ;
 
 bool
 t8gui_spawn (const std::vector<std::string> &argv, const std::vector<std::string> &extra_env, t8gui_child &child,
-             std::string &error)
+             std::string &error, const t8gui_spawn_options &options)
 {
   if (argv.empty ()) {
     error = "empty command";
@@ -67,35 +68,53 @@ t8gui_spawn (const std::vector<std::string> &argv, const std::vector<std::string
   }
   envp.push_back (nullptr);
 
-  int out_pipe[2], err_pipe[2];
-  if (pipe2 (out_pipe, O_CLOEXEC) != 0) {
+  /* Pipes that are not wanted stay at -1. */
+  int in_pipe[2] = { -1, -1 }, out_pipe[2] = { -1, -1 }, err_pipe[2] = { -1, -1 };
+  const auto close_all = [&] () {
+    for (int fd : { in_pipe[0], in_pipe[1], out_pipe[0], out_pipe[1], err_pipe[0], err_pipe[1] }) {
+      if (fd >= 0) {
+        close (fd);
+      }
+    }
+  };
+  if ((options.pipe_stdin && pipe2 (in_pipe, O_CLOEXEC) != 0) || pipe2 (out_pipe, O_CLOEXEC) != 0
+      || (options.pipe_stderr && pipe2 (err_pipe, O_CLOEXEC) != 0)) {
     error = std::string ("pipe: ") + std::strerror (errno);
-    return false;
-  }
-  if (pipe2 (err_pipe, O_CLOEXEC) != 0) {
-    error = std::string ("pipe: ") + std::strerror (errno);
-    close (out_pipe[0]);
-    close (out_pipe[1]);
+    close_all ();
     return false;
   }
 
+  const pid_t parent = getpid ();
   const pid_t pid = fork ();
   if (pid < 0) {
     error = std::string ("fork: ") + std::strerror (errno);
-    for (int fd : { out_pipe[0], out_pipe[1], err_pipe[0], err_pipe[1] }) {
-      close (fd);
-    }
+    close_all ();
     return false;
   }
   if (pid == 0) {
-    setsid ();
-    const int null_fd = open ("/dev/null", O_RDONLY);
-    if (null_fd >= 0) {
-      dup2 (null_fd, STDIN_FILENO);
+    if (options.new_session) {
+      setsid ();
+    }
+    else {
+      prctl (PR_SET_PDEATHSIG, SIGKILL);
+      if (getppid () != parent) {
+        _exit (127);
+      }
+    }
+    if (options.pipe_stdin) {
+      dup2 (in_pipe[0], STDIN_FILENO);
+    }
+    else {
+      const int null_fd = open ("/dev/null", O_RDONLY);
+      if (null_fd >= 0) {
+        dup2 (null_fd, STDIN_FILENO);
+      }
     }
     dup2 (out_pipe[1], STDOUT_FILENO);
-    dup2 (err_pipe[1], STDERR_FILENO);
-    /* Do not leak the server's sockets (e.g. the HTTP listener) into the child. */
+    if (options.pipe_stderr) {
+      dup2 (err_pipe[1], STDERR_FILENO);
+    }
+    /* Do not leak the parent's sockets (e.g. the HTTP listener) into the child. */
     close_range (3, ~0U, 0);
     /* The server blocks SIGINT/SIGTERM for its signal thread; the child must receive them again. */
     sigset_t no_signals;
@@ -107,9 +126,13 @@ t8gui_spawn (const std::vector<std::string> &argv, const std::vector<std::string
     [[maybe_unused]] const ssize_t written = write (STDERR_FILENO, message, sizeof (message) - 1);
     _exit (127);
   }
-  close (out_pipe[1]);
-  close (err_pipe[1]);
+  for (int fd : { in_pipe[0], out_pipe[1], err_pipe[1] }) {
+    if (fd >= 0) {
+      close (fd);
+    }
+  }
   child.pid = pid;
+  child.stdin_fd = in_pipe[1];
   child.stdout_fd = out_pipe[0];
   child.stderr_fd = err_pipe[0];
   return true;

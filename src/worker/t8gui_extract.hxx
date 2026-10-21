@@ -31,7 +31,9 @@
  *   points        f32 x 3   unique points, relative to "origin" (f64, in the header)
  *   cell_types    u8        t8code shape of each cell (0 vertex ... 7 pyramid)
  *   connectivity  u32       point ids of each cell in VTK corner order, cells concatenated
- * Field arrays (role "field"): tree_id (u32), level (u8, forests only), volume (f32).
+ * Field arrays (role "field"): tree_id (u32), level (u8, forests only), volume (f32), and for every field of element
+ * data "data:<name>" (f64, with its components, "element_data": true). The header's "data_revision" tells which
+ * version of the element data the payload holds.
  * Implicit fields: the global element id is the cell index, and the owning rank follows from
  * "cells_per_rank" (cells are ordered by rank, i.e. along the space-filling curve). For a cmesh these are the trees
  * each rank owns (t8gui_cmesh_trees_per_rank), empty for a replicated cmesh.

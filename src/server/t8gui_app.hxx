@@ -54,7 +54,8 @@ struct t8gui_server_config
   long long max_elements = 50000000;
   long long max_upload_mb = 2048;
   std::string log_level = "production";
-  std::string report_dir; /**< Crash reports go into subdirectories of this directory. */
+  std::string python = "python3"; /**< Interpreter for element data from Python functions; empty: switched off. */
+  std::string report_dir;         /**< Crash reports go into subdirectories of this directory. */
   bool open_browser = false;
 };
 

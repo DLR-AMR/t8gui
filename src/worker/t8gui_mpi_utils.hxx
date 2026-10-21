@@ -37,6 +37,11 @@ t8gui_bcast_string (std::string &text, sc_MPI_Comm comm);
 bool
 t8gui_all_ok (bool local_ok, sc_MPI_Comm comm);
 
+/** Like \ref t8gui_all_ok, but on failure \a error on rank 0 becomes the error of the lowest failing rank, so a
+ * failure on another rank is reported with its reason. */
+bool
+t8gui_all_ok_with_error (bool local_ok, std::string &error, sc_MPI_Comm comm);
+
 /** Gather byte buffers on rank 0 in rank order. Uses chunked point-to-point messages, so neither the per-rank
  * nor the total size is limited by MPI's int counts.
  * \param [in]  local   This rank's bytes.
