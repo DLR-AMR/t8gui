@@ -68,7 +68,7 @@ kinds ()
       "Python functions compute the value of every element from its center, level, id and shape.",
       { t8gui_int_param ("components", "Components", 1, 1, 16),
         t8gui_text_param ("setup", "Setup", t8gui_python_setup_template),
-        t8gui_text_param ("element", "Element", t8gui_python_element_template) } },
+        t8gui_text_param ("element", "Element callback", t8gui_python_element_template) } },
   };
   return list;
 }

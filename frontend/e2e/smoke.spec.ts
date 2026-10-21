@@ -60,7 +60,7 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.getByRole('button', { name: 'Element data…' }).click();
   await dataDialog.getByRole('combobox').first().selectOption('python');
   await dataDialog.getByRole('button', { name: 'Next' }).click();
-  await dataDialog.locator('textarea').nth(1).fill('def element(data, coords, level, element_id, eclass):\n    return level\n');
+  await dataDialog.locator('textarea').nth(1).fill('def element_callback(data, coords, level, element_id, eclass):\n    return level\n');
   await dataDialog.getByRole('button', { name: 'Create' }).click();
   await expect(dataDialog).toHaveCount(0);
   await expect(page.locator('.legend')).toContainText('Custom');

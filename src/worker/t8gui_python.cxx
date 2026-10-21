@@ -29,17 +29,18 @@
 #include <unistd.h>
 
 const char *const t8gui_python_setup_template = R"PY(def setup():
-    """Prepare what element() needs. Runs once on every process, before element() is called.
+    """Prepare what element_callback() needs.
 
-    Import modules and read files here.
+    Runs once on every process, before element_callback() is called. Import modules and read files
+    here.
 
     Returns:
-        Anything. It is passed to element() as its argument data.
+        Anything. It is passed to element_callback() as its argument data.
     """
     return None
 )PY";
 
-const char *const t8gui_python_element_template = R"PY(def element(data, coords, level, element_id, eclass):
+const char *const t8gui_python_element_template = R"PY(def element_callback(data, coords, level, element_id, eclass):
     """Compute the value of one element.
 
     Args:
@@ -93,14 +94,14 @@ def main():
     try:
         exec(compile(header["setup"], "Setup", "exec"), module)
         exec(compile(header["element"], "Element", "exec"), module)
-        for name in ("setup", "element"):
+        for name in ("setup", "element_callback"):
             if not callable(module.get(name)):
                 raise NameError("the code must define a function %s()" % name)
         data = module["setup"]()
     except BaseException as exception:
         fail(exception, "")
         return
-    element = module["element"]
+    element = module["element_callback"]
     values = array.array("d")
     for i in range(count):
         try:
@@ -111,7 +112,7 @@ def main():
             else:
                 value = [float(value)]
             if len(value) != components:
-                raise ValueError("element() returned %d values, but the field has %d components"
+                raise ValueError("element_callback() returned %d values, but the field has %d components"
                                  % (len(value), components))
         except BaseException as exception:
             fail(exception, "element %d: " % ids[i])

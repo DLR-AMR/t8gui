@@ -128,7 +128,7 @@
       <CodeField rows={10} bind:field={setupField} bind:value={() => String(values.setup ?? ''), (code) => (values.setup = code)} />
     </label>
     <label class="code">
-      <span>Element <span class="muted">· called for every element, returns its {Number(values.components) === 1 ? 'value' : `${values.components} values`}</span></span>
+      <span>Element callback <span class="muted">· called for every element, returns its {Number(values.components) === 1 ? 'value' : `${values.components} values`}</span></span>
       <CodeField rows={16} bind:value={() => String(values.element ?? ''), (code) => (values.element = code)} />
     </label>
     <p class="muted note">

@@ -22,7 +22,7 @@
  * Every rank starts its own Python interpreter (the one given with --python, so it can be one with numpy or
  * pandas) for the elements it owns. A small runner script, which uses only Python's standard library, reads the
  * code and the elements from stdin, runs the code of both fields in one module, calls setup () once and then
- * element (data, coords, level, element_id, eclass) for every element, and writes the values to stdout.
+ * element_callback (data, coords, level, element_id, eclass) for every element, and writes the values to stdout.
  * print () in the code goes to stderr, which the interpreter shares with the worker, so it shows up in the log.
  */
 
@@ -46,14 +46,14 @@ struct t8gui_python_elements
 /** The code the Setup field starts with. */
 extern const char *const t8gui_python_setup_template;
 
-/** The code the Element field starts with. */
+/** The code the Element callback field starts with. */
 extern const char *const t8gui_python_element_template;
 
 /** Run the user's code for \a elements. Non-collective.
  * \param [in]  python      The interpreter.
  * \param [in]  setup       Code that defines setup ().
- * \param [in]  element     Code that defines element (data, coords, level, element_id, eclass).
- * \param [in]  components  Number of values element () returns.
+ * \param [in]  element     Code that defines element_callback (data, coords, level, element_id, eclass).
+ * \param [in]  components  Number of values element_callback () returns.
  * \param [in]  elements    The elements.
  * \param [out] values      \a components values per element.
  * \param [out] error       Python's traceback, or why Python could not run.
