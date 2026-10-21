@@ -4,7 +4,7 @@ import { api, ApiError, onUnauthorized } from '../api/client';
 import { connectEvents } from '../api/events';
 import type { MeshPayload } from '../api/payload';
 import type { ElementDetails, LogLine, PipelineObject, SessionStatus, Sources, Status } from '../api/types';
-import type { Legend } from '../viewer/coloring';
+import { fieldValues, valueRange, type Legend } from '../viewer/coloring';
 import { defaultDisplay, type DisplaySettings } from '../viewer/display';
 import type { InteractionMode, SelectionOp, Viewer, ViewerTheme } from '../viewer/Viewer';
 
@@ -248,9 +248,14 @@ class AppState {
     for (const object of objects) {
       if (!(object.id in this.displays)) {
         const display = defaultDisplay(object.kind, (object.info.min_level ?? 0) !== (object.info.max_level ?? 0));
-        // A forest that carries the element data its parent shows shows it too, so the change is easy to see.
+        // A forest that carries the element data its parent shows shows it too, in the same color range, so that
+        // the colors compare: adapting changes the range of the data (coarsening narrows it).
         const parent = this.displays[object.parent];
-        if (parent && showsElementData(parent.coloring.field, object)) display.coloring = $state.snapshot(parent.coloring);
+        if (parent && showsElementData(parent.coloring.field, object)) {
+          display.coloring = $state.snapshot(parent.coloring);
+          const parentMesh = this.meshes[object.parent];
+          if (!display.coloring.range && parentMesh) display.coloring.range = valueRange(fieldValues(parentMesh, parent.coloring.field));
+        }
         this.displays[object.id] = display;
       }
       if (!(object.id in this.visibility)) this.visibility[object.id] = false;
