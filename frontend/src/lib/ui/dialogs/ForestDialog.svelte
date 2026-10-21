@@ -68,7 +68,7 @@
   <label class="field"><span>Name</span><input type="text" placeholder="automatic" bind:value={name} /></label>
   <p class="estimate" class:warn={heavy} class:error={tooMany}>
     ≈ <strong class="num">{estimate.toLocaleString()}</strong> elements
-    {#if tooMany}{' '}— above the server's limit of {maxElements.toLocaleString()}{:else if heavy}{' '}— this may take a while and use a lot of memory{/if}
+    {#if tooMany}{' '}— above the server's limit of {maxElements.toLocaleString()}{:else if heavy}{' '}— rendering may take a while and use a lot of memory{/if}
   </p>
   {#snippet footer()}
     <button class="btn" onclick={() => (app.dialog = null)}>Cancel</button>
