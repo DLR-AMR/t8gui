@@ -257,7 +257,8 @@ def main():
         check(reply["ok"] and reply["result"]["parent"] is None, "/ has no parent")
 
         # Element data lives on the forest, comes with its mesh and is written to VTK files.
-        check([kind["id"] for kind in sources["result"]["element_data"]] == ["constant", "linear", "gaussian", "python"]
+        kinds = ["constant", "linear", "gaussian", "sine", "constant_vector", "vortex", "source", "gaussian_gradient", "python"]
+        check([kind["id"] for kind in sources["result"]["element_data"]] == kinds
               and bool(sources["result"]["capabilities"]["python"].get("version")),
               "element data kinds and Python are available")
         with_data = client.command("forest.add_data", forest=forest["id"], name="Gaussian", kind="gaussian", params={})

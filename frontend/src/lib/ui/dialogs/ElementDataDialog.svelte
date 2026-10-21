@@ -31,20 +31,38 @@
 
   const kind = $derived(kinds.find((k) => k.id === kindId));
   const isPython = $derived(kindId === 'python');
+  const dim = $derived(forest?.info.dim ?? 3);
+  /** The kinds in the groups of the select. */
+  const groups = $derived([
+    { label: 'Scalar', kinds: kinds.filter((k) => !k.vector && k.id !== 'python') },
+    { label: 'Vector', kinds: kinds.filter((k) => k.vector) },
+    { label: 'Custom', kinds: kinds.filter((k) => k.id === 'python') },
+  ]);
+  /** The Python example the code is, or -1 for code of the user's own. */
+  const example = $derived(kind?.examples?.findIndex((e) => e.setup === values.setup && e.element === values.element) ?? -1);
   const replaces = $derived((forest?.info.element_data ?? []).some((f) => f.name === name.trim()));
 
   /** The name a new field of a kind gets: its label without the explanation in parentheses. */
   const defaultName = (k: ElementDataKind) => k.label.replace(/\s*\(.*\)$/, '');
   const round = (v: number) => Number(v.toPrecision(6));
 
-  /** The defaults of a kind. A Gaussian starts in the middle of the forest, a quarter of it wide; Python with the
-   * code of last time. */
+  /** Why a kind can not be chosen for this forest, or ''. */
+  function unavailable(k: ElementDataKind): string {
+    if (k.id === 'python' && pythonMissing) return 'not available';
+    return dim < k.min_dim ? `needs a forest of dimension ${k.min_dim} or more` : '';
+  }
+
+  /** The defaults of a kind. Centers lie in the middle of the forest, Gaussians are a quarter of it wide, and a sine
+   * wave fits twice along x; Python starts with the code of last time. */
   function defaults(k: ElementDataKind): Values {
     const result: Values = Object.fromEntries(k.params.map((p) => [p.name, p.default]));
     const box = app.meshes[forestId]?.bbox;
-    if (k.id === 'gaussian' && box) {
-      ['x', 'y', 'z'].forEach((axis, c) => (result[`center_${axis}`] = round((box[c] + box[c + 3]) / 2)));
-      result.width = round(Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 4) || 0.25;
+    if (box) {
+      ['x', 'y', 'z'].forEach((axis, c) => {
+        if (`center_${axis}` in result) result[`center_${axis}`] = round((box[c] + box[c + 3]) / 2);
+      });
+      if ('width' in result) result.width = round(Math.max(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 4) || 0.25;
+      if (k.id === 'sine' && box[3] > box[0]) result.frequency_x = round(2 / (box[3] - box[0]));
     }
     if (k.id === 'python') Object.assign(result, load<Values>(PYTHON_KEY, {}));
     return result;
@@ -70,6 +88,17 @@
       pick('gaussian');
     }
   });
+
+  /** Replace the code with the example chosen in \a select, after asking if the user wrote code of their own. */
+  async function useExample(select: HTMLSelectElement) {
+    const chosen = kind?.examples?.[Number(select.value)];
+    if (!chosen) return;
+    if (example < 0 && !(await app.confirm({ title: `Replace your code with “${chosen.label}”?`, message: '', action: 'Replace' }))) {
+      select.value = String(example);
+      return;
+    }
+    values = { ...values, components: chosen.components, setup: chosen.setup, element: chosen.element };
+  }
 
   async function showPage(next: 'kind' | 'code') {
     page = next;
@@ -100,10 +129,22 @@
     <label class="field">
       <span>Kind</span>
       <select bind:this={kindSelect} value={kindId} onchange={(e) => pick(e.currentTarget.value)}>
-        {#each kinds as k (k.id)}<option value={k.id} disabled={k.id === 'python' && !!pythonMissing}>{k.label}</option>{/each}
+        {#each groups as group (group.label)}
+          <optgroup label={group.label}>
+            {#each group.kinds as k (k.id)}
+              {@const reason = unavailable(k)}
+              <option value={k.id} disabled={!!reason}>{k.label}{reason ? ` (${reason})` : ''}</option>
+            {/each}
+          </optgroup>
+        {/each}
       </select>
     </label>
-    {#if kind}<p class="muted description">{kind.description}</p>{/if}
+    {#if kind}
+      <p class="muted description">
+        {kind.description}
+        {#if kind.vector}One component per dimension of the forest ({dim} here), so the style Vectors can draw it as arrows.{/if}
+      </p>
+    {/if}
     {#if pythonMissing}<p class="muted description">Custom (Python function) is not available: {pythonMissing}</p>{/if}
     <label class="field">
       <span>Name</span>
@@ -123,6 +164,15 @@
       parent, coarsened families get their mean.
     </p>
   {:else}
+    {#if kind?.examples?.length}
+      <label class="field example">
+        <span>Example</span>
+        <select value={String(example)} onchange={(e) => useExample(e.currentTarget)}>
+          {#if example < 0}<option value="-1" disabled>Your code</option>{/if}
+          {#each kind.examples as e, i (e.label)}<option value={String(i)}>{e.label}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <label class="code">
       <span>Setup <span class="muted">· runs once on every process</span></span>
       <CodeField rows={10} bind:field={setupField} bind:value={() => String(values.setup ?? ''), (code) => (values.setup = code)} />
@@ -172,6 +222,9 @@
     background: var(--danger-soft);
     font-size: var(--fs-sm);
     white-space: pre-wrap;
+  }
+  .example {
+    margin-bottom: 8px;
   }
   .code {
     display: grid;

@@ -32,7 +32,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Partition and 2:1 balance.
   - Hanging-node removal with subelements.
 - **Element data:**
-  - Values on the elements of a forest, with any number of components (a scalar or a vector): a constant, a linear function or a Gaussian of the element center, or Python functions you write.
+  - Values on the elements of a forest, with any number of components (a scalar or a vector): a constant, a linear function, a Gaussian or a sine wave of the element center; a constant vector, a vortex, a radial source or the gradient of a Gaussian, with one component per dimension of the forest; or Python functions you write, for example from the example that reads values from a CSV file.
   - Python: `setup()` runs once on every process (import modules, read files) and its result goes to `element_callback(data, coords, level, element_id, eclass)`, which returns the value of each element. Every process runs its own Python, the one given with `--python`, so it can be one with numpy or pandas.
   - The data follows the forest as t8code's mesh handle carries it: adapting interpolates it (refined elements keep the value of their parent, coarsened families get their mean), partitioning moves it to the new processes. t8code relates only elements one level apart, so a forest with data can not be adapted recursively, balanced unless it is balanced already, or get subelements.
   - Shown as a coloring field (a vector by its magnitude or by one component), in the hover readout and the selection, and written to VTK files.

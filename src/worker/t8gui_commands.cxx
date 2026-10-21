@@ -460,10 +460,11 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     return error.empty () ? true : fail (error);
   }
   if (cmd == "forest.add_data") {
-    if (lookup (worker, args, "forest", 1, error) == nullptr) {
+    const t8gui_object *forest = lookup (worker, args, "forest", 1, error);
+    if (forest == nullptr) {
       return fail (error);
     }
-    return t8gui_element_data_validate (worker, args, error) ? true : fail (error);
+    return t8gui_element_data_validate (worker, *forest, args, error) ? true : fail (error);
   }
   if (cmd == "forest.remove_data") {
     const t8gui_object *forest = lookup (worker, args, "forest", 1, error);

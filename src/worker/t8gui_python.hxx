@@ -49,6 +49,19 @@ extern const char *const t8gui_python_setup_template;
 /** The code the Element callback field starts with. */
 extern const char *const t8gui_python_element_template;
 
+/** Code for both fields that the dialog offers to start from. */
+struct t8gui_python_example
+{
+  const char *label;   /**< What it does, for the dialog. */
+  int components;      /**< Number of values element_callback () returns. */
+  const char *setup;   /**< Code that defines setup (). */
+  const char *element; /**< Code that defines element_callback (). */
+};
+
+/** The examples, the empty templates first. */
+const std::vector<t8gui_python_example> &
+t8gui_python_examples ();
+
 /** Run the user's code for \a elements. Non-collective.
  * \param [in]  python      The interpreter.
  * \param [in]  setup       Code that defines setup ().

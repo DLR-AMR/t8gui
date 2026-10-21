@@ -142,6 +142,20 @@ export interface ElementDataKind {
   label: string;
   description: string;
   params: ExampleParam[];
+  /** One component per dimension of the forest (drawn as arrows); else one, or as many as chosen for Python. */
+  vector: boolean;
+  /** The lowest dimension of a forest the kind is defined for. */
+  min_dim: number;
+  /** Python only: code to start from. */
+  examples?: PythonExample[];
+}
+
+/** Code for the setup and the element callback of a Python field. */
+export interface PythonExample {
+  label: string;
+  components: number;
+  setup: string;
+  element: string;
 }
 
 /** A setting that t8code applies to a cmesh before committing it (see t8gui_cmesh_option_catalog in the worker). */

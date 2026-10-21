@@ -68,5 +68,14 @@
   {"id": 67, "cmd": "forest.remove_data", "args": {"forest": 29, "name": "x"}},
   {"id": 68, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "selection", "action": "refine", "elements": [0]}, "balance": true}},
   {"id": 69, "cmd": "object.mesh", "args": {"id": 31}},
-  {"id": 70, "cmd": "forest.add_data", "args": {"forest": 29, "name": "g", "kind": "gaussian", "params": {"center_z": 0}}}
+  {"id": 70, "cmd": "forest.add_data", "args": {"forest": 29, "name": "g", "kind": "gaussian", "params": {"center_z": 0}}},
+  {"id": 71, "cmd": "forest.add_data", "args": {"forest": 29, "name": "v", "kind": "sine", "params": {"frequency_x": 1}}},
+  {"id": 72, "cmd": "forest.add_data", "args": {"forest": 29, "name": "v", "kind": "vortex", "params": {}}},
+  {"id": 73, "cmd": "forest.add_data", "args": {"forest": 29, "name": "v", "kind": "source", "params": {"strength": 2}}},
+  {"id": 74, "cmd": "forest.add_data", "args": {"forest": 29, "name": "v", "kind": "constant_vector", "params": {"x": 1, "y": 2, "z": 3}}},
+  {"id": 75, "cmd": "forest.add_data", "args": {"forest": 29, "name": "v", "kind": "gaussian_gradient", "params": {"center_z": 0}}},
+  {"id": 76, "cmd": "cmesh.example", "args": {"example": "hypercube", "params": {"eclass": "line"}}},
+  {"id": 77, "cmd": "forest.uniform", "args": {"cmesh": 34, "level": 1}},
+  {"id": 78, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "vortex", "params": {}}},
+  {"id": 79, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "source", "params": {}}}
 ]

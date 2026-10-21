@@ -60,6 +60,65 @@ const char *const t8gui_python_element_template = R"PY(def element_callback(data
 namespace
 {
 
+const char *const csv_setup = R"PY(import pandas as pd
+
+
+def setup():
+    """Read points and their values from a CSV file.
+
+    The file has a header line and the columns x, y, z and value, one row per point:
+
+        x,y,z,value
+        0.0,0.0,0.0,1.5
+        1.0,0.0,0.0,2.5
+
+    A relative path starts in the directory t8gui was started in. This needs pandas and numpy:
+    start t8gui with --python and a Python that has them.
+
+    Returns:
+        The coordinates of the points (an array of shape (n, 3)) and their values, passed to
+        element_callback() as its argument data.
+    """
+    table = pd.read_csv("points.csv")
+    return table[["x", "y", "z"]].to_numpy(), table["value"].to_numpy()
+)PY";
+
+const char *const csv_element = R"PY(import numpy as np
+
+
+def element_callback(data, coords, level, element_id, eclass):
+    """Give the element the value of the point nearest to its center.
+
+    Args:
+        data: The coordinates of the points and their values, from setup().
+        coords: The center of the element, a tuple (x, y, z).
+        level: The refinement level of the element.
+        element_id: The global id of the element, its position along the space-filling curve.
+        eclass: The shape of the element: "Vertex", "Line", "Quad", "Triangle", "Hex", "Tet",
+            "Prism" or "Pyramid".
+
+    Returns:
+        The value of the nearest point.
+    """
+    points, values = data
+    nearest = np.argmin(((points - coords) ** 2).sum(axis=1))
+    return values[nearest]
+)PY";
+
+}  // namespace
+
+const std::vector<t8gui_python_example> &
+t8gui_python_examples ()
+{
+  static const std::vector<t8gui_python_example> examples
+    = { { "Empty functions", 1, t8gui_python_setup_template, t8gui_python_element_template },
+        { "Values from a CSV file (pandas)", 1, csv_setup, csv_element } };
+  return examples;
+}
+
+namespace
+{
+
 /** Reads the header line and the element arrays from stdin, runs the user's code and writes a status line and
  * the values to stdout. Only the standard library, so it runs with any Python 3. */
 const char *const runner = R"PY(

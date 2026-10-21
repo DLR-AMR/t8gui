@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numbers>
 
 namespace
 {
@@ -41,7 +42,35 @@ struct kind_spec
   const char *label;
   const char *description;
   std::vector<t8gui_param_spec> params;
+  /** A vector with one component per dimension of the forest, which the GUI can draw as arrows; else a scalar (or,
+   * for Python, as many components as the user chooses). */
+  bool vector = false;
+  /** The lowest dimension of a forest the kind is defined for. */
+  int min_dim = 0;
 };
+
+/** The parameters of a center, of which the Gaussian is a quarter of the unit cube wide. */
+std::vector<t8gui_param_spec>
+center_params (bool with_z)
+{
+  std::vector<t8gui_param_spec> params = { t8gui_real_param ("center_x", "Center x", 0.5, -big, big),
+                                           t8gui_real_param ("center_y", "Center y", 0.5, -big, big) };
+  if (with_z) {
+    params.push_back (t8gui_real_param ("center_z", "Center z", 0.5, -big, big));
+  }
+  return params;
+}
+
+/** \a first followed by \a rest. */
+std::vector<t8gui_param_spec>
+concat (std::vector<t8gui_param_spec> first, const std::vector<t8gui_param_spec> &rest)
+{
+  first.insert (first.end (), rest.begin (), rest.end ());
+  return first;
+}
+
+const std::vector<t8gui_param_spec> gaussian_params = { t8gui_real_param ("width", "Width", 0.25, 1e-12, big),
+                                                        t8gui_real_param ("amplitude", "Amplitude", 1, -big, big) };
 
 const std::vector<kind_spec> &
 kinds ()
@@ -56,14 +85,36 @@ kinds ()
       "a x + b y + c z + d of the element center.",
       { t8gui_real_param ("a", "a", 1, -big, big), t8gui_real_param ("b", "b", 0, -big, big),
         t8gui_real_param ("c", "c", 0, -big, big), t8gui_real_param ("d", "d", 0, -big, big) } },
-    { "gaussian",
-      "Gaussian",
+    { "gaussian", "Gaussian",
       "amplitude exp (-r² / (2 width²)), where r is the distance of the element center from the center.",
-      { t8gui_real_param ("center_x", "Center x", 0.5, -big, big),
-        t8gui_real_param ("center_y", "Center y", 0.5, -big, big),
-        t8gui_real_param ("center_z", "Center z", 0.5, -big, big),
-        t8gui_real_param ("width", "Width", 0.25, 1e-12, big),
-        t8gui_real_param ("amplitude", "Amplitude", 1, -big, big) } },
+      concat (center_params (true), gaussian_params) },
+    { "sine",
+      "Sine wave",
+      "amplitude sin (2π (fx x + fy y + fz z) + phase) of the element center: fx waves per unit length along x, and "
+      "so on. The phase is in radians.",
+      { t8gui_real_param ("frequency_x", "Frequency x", 2, -big, big),
+        t8gui_real_param ("frequency_y", "Frequency y", 0, -big, big),
+        t8gui_real_param ("frequency_z", "Frequency z", 0, -big, big),
+        t8gui_real_param ("amplitude", "Amplitude", 1, -big, big),
+        t8gui_real_param ("phase", "Phase", 0, -big, big) } },
+    { "constant_vector",
+      "Constant vector",
+      "The same vector (x, y, z) on every element.",
+      { t8gui_real_param ("x", "x", 1, -big, big), t8gui_real_param ("y", "y", 0, -big, big),
+        t8gui_real_param ("z", "z", 0, -big, big) },
+      true,
+      1 },
+    { "vortex", "Vortex",
+      "strength (-(y - center y), x - center x, 0) of the element center: a rotation about the z axis through the "
+      "center.",
+      concat (center_params (false), { t8gui_real_param ("strength", "Strength", 1, -big, big) }), true, 2 },
+    { "source", "Radial source",
+      "strength (x - center) of the element center: away from the center, or towards it for a negative strength.",
+      concat (center_params (true), { t8gui_real_param ("strength", "Strength", 1, -big, big) }), true, 1 },
+    { "gaussian_gradient", "Gaussian gradient",
+      "The gradient of the Gaussian amplitude exp (-r² / (2 width²)) at the element center: -amplitude (x - center) / "
+      "width² exp (-r² / (2 width²)).",
+      concat (center_params (true), gaussian_params), true, 1 },
     { "python",
       "Custom (Python function)",
       "Python functions compute the value of every element from its center, level, id and shape.",
@@ -175,16 +226,29 @@ t8gui_element_data_catalog ()
 {
   t8gui_json catalog = t8gui_json::array ();
   for (const kind_spec &spec : kinds ()) {
-    catalog.push_back ({ { "id", spec.id },
+    t8gui_json entry = { { "id", spec.id },
                          { "label", spec.label },
                          { "description", spec.description },
-                         { "params", t8gui_params_describe (spec.params) } });
+                         { "params", t8gui_params_describe (spec.params) },
+                         { "vector", spec.vector },
+                         { "min_dim", spec.min_dim } };
+    if (spec.id == std::string ("python")) {
+      entry["examples"] = t8gui_json::array ();
+      for (const t8gui_python_example &example : t8gui_python_examples ()) {
+        entry["examples"].push_back ({ { "label", example.label },
+                                       { "components", example.components },
+                                       { "setup", example.setup },
+                                       { "element", example.element } });
+      }
+    }
+    catalog.push_back (entry);
   }
   return catalog;
 }
 
 bool
-t8gui_element_data_validate (const t8gui_worker &worker, t8gui_json &args, std::string &error)
+t8gui_element_data_validate (const t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args,
+                             std::string &error)
 {
   const kind_spec *spec = find_kind (args.value ("kind", ""));
   if (spec == nullptr) {
@@ -193,6 +257,10 @@ t8gui_element_data_validate (const t8gui_worker &worker, t8gui_json &args, std::
   }
   if (spec->id == std::string ("python") && worker.python.empty ()) {
     error = "Python is switched off (t8gui was started with --no-python)";
+    return false;
+  }
+  if (t8_forest_get_dimension (forest.forest) < spec->min_dim) {
+    error = std::string (spec->label) + " needs a forest of dimension " + std::to_string (spec->min_dim) + " or more";
     return false;
   }
   const std::string name = args.value ("name", spec->label);
@@ -224,25 +292,52 @@ t8gui_element_data_compute (const t8gui_worker &worker, const t8gui_object &fore
     return t8gui_python_run (worker.python, p.at ("setup").get<std::string> (), p.at ("element").get<std::string> (),
                              field.components, elements, field.values, error);
   }
-  field.components = 1;
-  field.values.resize (count);
+  const auto param = [&p] (const char *name) { return p.value (name, 0.0); };
+  field.components = find_kind (kind)->vector ? t8_forest_get_dimension (forest.forest) : 1;
+  const size_t m = static_cast<size_t> (field.components);
+  const double center[3] = { param ("center_x"), param ("center_y"), param ("center_z") };
+  const double width = param ("width");
+  const auto gaussian = [&] (double r2) { return param ("amplitude") * std::exp (-r2 / (2 * width * width)); };
+  field.values.resize (m * count);
   for (size_t i = 0; i < count; ++i) {
     const double *x = &elements.centers[3 * i];
+    const double d[3] = { x[0] - center[0], x[1] - center[1], x[2] - center[2] };
+    const double r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    /* A vector keeps its first m components. */
+    double v[3] = {};
     if (kind == "constant") {
-      field.values[i] = p.at ("value").get<double> ();
+      v[0] = param ("value");
     }
     else if (kind == "linear") {
-      field.values[i] = p.at ("a").get<double> () * x[0] + p.at ("b").get<double> () * x[1]
-                        + p.at ("c").get<double> () * x[2] + p.at ("d").get<double> ();
+      v[0] = param ("a") * x[0] + param ("b") * x[1] + param ("c") * x[2] + param ("d");
+    }
+    else if (kind == "gaussian") {
+      v[0] = gaussian (r2);
+    }
+    else if (kind == "gaussian_gradient") {
+      for (int c = 0; c < 3; ++c) {
+        v[c] = -gaussian (r2) * d[c] / (width * width);
+      }
+    }
+    else if (kind == "sine") {
+      const double phase = param ("frequency_x") * x[0] + param ("frequency_y") * x[1] + param ("frequency_z") * x[2];
+      v[0] = param ("amplitude") * std::sin (2 * std::numbers::pi * phase + param ("phase"));
+    }
+    else if (kind == "constant_vector") {
+      v[0] = param ("x");
+      v[1] = param ("y");
+      v[2] = param ("z");
+    }
+    else if (kind == "vortex") {
+      v[0] = -param ("strength") * d[1];
+      v[1] = param ("strength") * d[0];
     }
     else {
-      const double dx = x[0] - p.at ("center_x").get<double> ();
-      const double dy = x[1] - p.at ("center_y").get<double> ();
-      const double dz = x[2] - p.at ("center_z").get<double> ();
-      const double width = p.at ("width").get<double> ();
-      field.values[i]
-        = p.at ("amplitude").get<double> () * std::exp (-(dx * dx + dy * dy + dz * dz) / (2 * width * width));
+      for (int c = 0; c < 3; ++c) {
+        v[c] = param ("strength") * d[c];
+      }
     }
+    std::copy_n (v, m, field.values.begin () + static_cast<std::ptrdiff_t> (m * i));
   }
   return true;
 }

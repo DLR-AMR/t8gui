@@ -47,9 +47,10 @@
 t8gui_json
 t8gui_element_data_catalog ();
 
-/** Validate and normalize a forest.add_data request on rank 0: {forest, name, kind, params}. */
+/** Validate and normalize a forest.add_data request on rank 0: {forest, name, kind, params} for \a forest. */
 bool
-t8gui_element_data_validate (const t8gui_worker &worker, t8gui_json &args, std::string &error);
+t8gui_element_data_validate (const t8gui_worker &worker, const t8gui_object &forest, t8gui_json &args,
+                             std::string &error);
 
 /** Compute a field for the local leaves of \a forest from validated arguments. Collective in the sense that every
  * rank computes its own elements; the forest is not changed.
