@@ -33,16 +33,18 @@ class DefaultStyles {
   }
 }
 
-/** Copy the computed style and the state of form fields from \a source to its copy \a target, recursively; collect
- * the canvases, whose drawing does not come along with the copy. A property is left out where the copy gets the same
- * value anyway: from the browser's default and from its parent. That keeps the page small enough to draw quickly. */
-function copyState(
-  source: Element,
-  target: Element,
-  parent: CSSStyleDeclaration | null,
-  defaults: DefaultStyles,
-  canvases: [HTMLCanvasElement, HTMLElement][],
-) {
+type Control = HTMLInputElement | HTMLSelectElement;
+
+/** What the copy needs besides styles: the canvases, whose drawing does not come along, and the form controls. */
+interface Replacements {
+  canvases: [HTMLCanvasElement, HTMLElement][];
+  controls: [Control, HTMLElement][];
+}
+
+/** Copy the computed style and the state of form fields from \a source to its copy \a target, recursively, and collect
+ * what has to be replaced. A property is left out where the copy gets the same value anyway: from the browser's
+ * default and from its parent. That keeps the page small enough to draw quickly. */
+function copyState(source: Element, target: Element, parent: CSSStyleDeclaration | null, defaults: DefaultStyles, replace: Replacements) {
   const style = getComputedStyle(source);
   const initial = defaults.of(source);
   const copy = (target as HTMLElement | SVGElement).style;
@@ -51,17 +53,69 @@ function copyState(
     const value = style.getPropertyValue(name);
     if (value !== initial.get(name) || (parent && value !== parent.getPropertyValue(name))) copy.setProperty(name, value);
   }
-  if (source instanceof HTMLInputElement) {
-    if (source.type === 'checkbox' || source.type === 'radio') target.toggleAttribute('checked', source.checked);
-    else target.setAttribute('value', source.value);
-  } else if (source instanceof HTMLSelectElement) {
-    [...(target as HTMLSelectElement).options].forEach((option, i) => option.toggleAttribute('selected', i === source.selectedIndex));
+  if ((source instanceof HTMLInputElement && source.type !== 'hidden') || source instanceof HTMLSelectElement) {
+    replace.controls.push([source, target as HTMLElement]);
   } else if (source instanceof HTMLTextAreaElement) {
     target.textContent = source.value;
   } else if (source instanceof HTMLCanvasElement) {
-    canvases.push([source, target as HTMLElement]);
+    replace.canvases.push([source, target as HTMLElement]);
   }
-  for (let i = 0; i < source.children.length; i++) copyState(source.children[i], target.children[i], style, defaults, canvases);
+  for (let i = 0; i < source.children.length; i++) copyState(source.children[i], target.children[i], style, defaults, replace);
+}
+
+/** A plain drawing of a form control. The browser draws checkboxes, select arrows and slider tracks with its theme,
+ * which a page drawn as an image does not get in every browser (they went missing), so the copy gets these instead,
+ * in the page's own colors. \a target is the copy of \a control, with its computed style. */
+function standIn(control: Control, target: HTMLElement): HTMLElement {
+  const root = getComputedStyle(document.documentElement);
+  const token = (name: string) => root.getPropertyValue(name).trim();
+  const rect = control.getBoundingClientRect();
+  const box = document.createElement('span');
+  box.setAttribute('style', target.getAttribute('style') ?? '');
+  Object.assign(box.style, {
+    display: 'inline-flex',
+    alignItems: 'center',
+    position: 'relative',
+    boxSizing: 'border-box',
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    overflow: 'hidden',
+    whiteSpace: 'nowrap',
+  });
+  const part = (style: Partial<CSSStyleDeclaration>, text = '') => {
+    const element = document.createElement('span');
+    Object.assign(element.style, { position: 'absolute', boxSizing: 'border-box' }, style);
+    element.textContent = text;
+    box.append(element);
+  };
+  if (control instanceof HTMLSelectElement) {
+    box.append(control.selectedOptions[0]?.textContent ?? '');
+    part({ right: '8px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.8em' }, '\u25be');
+  } else if (control.type === 'checkbox' || control.type === 'radio') {
+    Object.assign(box.style, {
+      justifyContent: 'center',
+      border: `1px solid ${control.checked ? token('--accent') : token('--border-control')}`,
+      borderRadius: control.type === 'radio' ? '50%' : '3px',
+      background: control.checked ? token('--accent') : token('--panel'),
+      color: token('--accent-text'),
+      fontSize: `${0.8 * rect.height}px`,
+      lineHeight: '1',
+    });
+    if (control.checked) box.textContent = '\u2713';
+  } else if (control.type === 'range') {
+    const min = Number(control.min || 0);
+    const max = Number(control.max || 100);
+    const fraction = max > min ? (Number(control.value) - min) / (max - min) : 0;
+    const thumb = Math.min(14, rect.height);
+    Object.assign(box.style, { border: 'none', background: 'none', padding: '0' });
+    part({ left: '0', right: '0', top: '50%', height: '4px', marginTop: '-2px', borderRadius: '2px', background: token('--border-control') });
+    part({ left: '0', width: `${100 * fraction}%`, top: '50%', height: '4px', marginTop: '-2px', borderRadius: '2px', background: token('--accent') });
+    part({ left: `calc(${fraction} * (100% - ${thumb}px))`, top: '50%', width: `${thumb}px`, height: `${thumb}px`, marginTop: `${-thumb / 2}px`, borderRadius: '50%', background: token('--accent') });
+  } else {
+    box.textContent = control.value || control.placeholder;
+    if (!control.value) box.style.color = token('--muted');
+  }
+  return box;
 }
 
 function dataUrl(blob: Blob): Promise<string> {
@@ -81,9 +135,10 @@ export async function windowScreenshot(view: Blob | null): Promise<Blob | null> 
   const defaults = new DefaultStyles();
   try {
     const copy = root.cloneNode(true) as HTMLElement;
-    const canvases: [HTMLCanvasElement, HTMLElement][] = [];
-    copyState(root, copy, null, defaults, canvases);
-    for (const [canvas, target] of canvases) {
+    const replace: Replacements = { canvases: [], controls: [] };
+    copyState(root, copy, null, defaults, replace);
+    for (const [control, target] of replace.controls) target.replaceWith(standIn(control, target));
+    for (const [canvas, target] of replace.canvases) {
       const image = document.createElement('img');
       image.setAttribute('style', target.getAttribute('style') ?? '');
       image.src = canvas.closest('.viewport') && view ? await dataUrl(view) : canvas.toDataURL();
