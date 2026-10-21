@@ -3,7 +3,7 @@
   import type { PipelineObject } from '../api/types';
   import { fieldOptions, fieldValues, valueRange } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
-  import { SEE_THROUGH_OPACITY, type DisplaySettings, type Representation } from '../viewer/display';
+  import { SEE_THROUGH_OPACITY, representationOptions, vectorField, vectorFields, type DisplaySettings, type Representation } from '../viewer/display';
   import FieldOptions from './FieldOptions.svelte';
   import Section from './Section.svelte';
 
@@ -14,6 +14,8 @@
   const fields = $derived(mesh ? fieldOptions(mesh) : []);
   const field = $derived(fields.find((f) => f.id === display?.coloring.field));
   const numericFields = $derived(fields.filter((f) => f.kind !== 'solid' && f.kind !== 'distinct'));
+  const vectors = $derived(mesh ? vectorFields(mesh) : []);
+  const vector = $derived(mesh && display ? vectorField(mesh, display) : undefined);
   const dataRange = $derived(mesh && field && field.kind !== 'solid' && field.kind !== 'distinct' ? valueRange(fieldValues(mesh, field.id)) : null);
 
   function update(change: (d: DisplaySettings) => void) {
@@ -48,12 +50,38 @@
   <label class="field">
     <span>Style</span>
     <select value={display.representation} onchange={(e) => update((d) => (d.representation = (e.target as HTMLSelectElement).value as Representation))}>
-      <option value="surface-edges">Surface with edges</option>
-      <option value="surface">Surface</option>
-      <option value="wireframe">Wireframe</option>
-      <option value="points">Points</option>
+      {#each representationOptions(mesh) as r (r.id)}<option value={r.id} disabled={r.disabled}>{r.label}</option>{/each}
     </select>
   </label>
+  {#if display.representation === 'vectors' && mesh}
+    {#if vector}
+      <label class="field">
+        <span>Field</span>
+        <select value={vector.name} onchange={(e) => update((d) => (d.vectors = { scale: d.vectors?.scale ?? 1, field: e.currentTarget.value }))}>
+          {#each vectors as f (f.name)}<option value={f.name}>{f.label}</option>{/each}
+        </select>
+      </label>
+      <label class="field">
+        <span>Length</span>
+        <span class="row">
+          <input
+            type="number"
+            min="0"
+            step="any"
+            aria-label="Length of an arrow per unit of magnitude"
+            value={display.vectors?.scale ?? 1}
+            onchange={(e) => {
+              const scale = numberValue(e);
+              if (scale > 0) update((d) => (d.vectors = { field: d.vectors?.field ?? '', scale }));
+            }}
+          />
+          <span class="muted">× magnitude</span>
+        </span>
+      </label>
+    {:else}
+      <p class="muted note">No element data with {mesh.dim} component{mesh.dim === 1 ? '' : 's'} to draw as arrows.</p>
+    {/if}
+  {/if}
   <label class="field">
     <span>Opacity</span>
     <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={display.opacity} oninput={(e) => update((d) => (d.opacity = numberValue(e)))} /><span class="num">{display.opacity.toFixed(2)}</span></span>

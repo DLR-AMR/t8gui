@@ -18,15 +18,8 @@
   import { tooltip } from './tooltip';
   import { fieldOptions } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
-  import type { Representation } from '../viewer/display';
+  import { representationOptions, type Representation } from '../viewer/display';
 
-
-  const representations: { id: Representation; label: string }[] = [
-    { id: 'surface-edges', label: 'Surface with edges' },
-    { id: 'surface', label: 'Surface' },
-    { id: 'wireframe', label: 'Wireframe' },
-    { id: 'points', label: 'Points' },
-  ];
 
   const active = $derived(app.active);
   const display = $derived(active ? app.displays[active.id] : null);
@@ -113,7 +106,7 @@
 
   <div class="group display" aria-label="Display of the active object">
     <select class="representation" disabled={!display} value={display?.representation ?? 'surface-edges'} onchange={setRepresentation} title="Representation">
-      {#each representations as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+      {#each representationOptions(mesh) as r (r.id)}<option value={r.id} disabled={r.disabled}>{r.label}</option>{/each}
     </select>
     {#if display && fields.length > 0}
       <select class="field" value={display.coloring.field} onchange={setField} title="Color by">

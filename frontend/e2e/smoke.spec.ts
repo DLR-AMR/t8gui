@@ -51,7 +51,8 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await page.mouse.up();
   await expect(page.locator('.selection .summary')).toContainText('elements');
 
-  // Element data: a Gaussian, then a Python function; the forest is colored by the new data.
+  // Element data: a Gaussian, then a Python function with a vector per element; the forest is colored by the new
+  // data, and the vectors are drawn as arrows.
   await page.getByRole('tab', { name: 'Source' }).click();
   await page.getByRole('button', { name: 'Element data…' }).click();
   const dataDialog = page.getByRole('dialog', { name: /Element data/ });
@@ -59,12 +60,15 @@ test('session, pipeline, selection and display', async ({ page }) => {
   await expect(page.locator('.legend')).toContainText('Gaussian');
   await page.getByRole('button', { name: 'Element data…' }).click();
   await dataDialog.getByRole('combobox').first().selectOption('python');
+  await dataDialog.getByRole('spinbutton', { name: 'Components' }).fill('2');
   await dataDialog.getByRole('button', { name: 'Next' }).click();
-  await dataDialog.locator('textarea').nth(1).fill('def element_callback(data, coords, level, element_id, eclass):\n    return level\n');
+  await dataDialog.locator('textarea').nth(1).fill('def element_callback(data, coords, level, element_id, eclass):\n    return level, coords[0]\n');
   await dataDialog.getByRole('button', { name: 'Create' }).click();
   await expect(dataDialog).toHaveCount(0);
-  await expect(page.locator('.legend')).toContainText('Custom');
+  await expect(page.locator('.legend')).toContainText('Custom magnitude');
   await page.getByRole('tab', { name: 'Display' }).click();
+  await page.getByLabel('Display of the active object').locator('select').first().selectOption('vectors');
+  await expect(page.getByRole('spinbutton', { name: 'Length of an arrow per unit of magnitude' })).toHaveValue('1');
 
   // Display settings: clip, space-filling curve, rank coloring, dark theme.
   await page.locator('label.field', { hasText: 'SFC curve' }).locator('input').check();

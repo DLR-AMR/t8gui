@@ -2,12 +2,13 @@
 // the UI never blocks on large meshes.
 
 import { decodePayload } from '../api/payload';
-import { buildLineCells, buildPointCells, buildSurface, buildTopology, buildWireframe, type Topology } from './meshBuilder';
+import { buildArrows, buildLineCells, buildPointCells, buildSurface, buildTopology, buildWireframe, type ArrowBuffers, type Topology } from './meshBuilder';
 import type { MeshPayload } from '../api/payload';
+import { vectorFields } from './display';
 
 export type WorkerRequest =
   | { type: 'load'; request: number; key: number; buffer: ArrayBuffer }
-  | { type: 'build'; request: number; key: number; mask?: Uint8Array; shrink: number; wireframe: boolean; points: boolean }
+  | { type: 'build'; request: number; key: number; mask?: Uint8Array; shrink: number; wireframe: boolean; points: boolean; vectors?: string }
   | { type: 'dispose'; key: number };
 
 export interface BuildResult {
@@ -15,6 +16,8 @@ export interface BuildResult {
   wireframe: { positions: Float32Array; cellIds: Uint32Array } | null;
   lines: { positions: Float32Array; cellIds: Uint32Array };
   points: { positions: Float32Array; cellIds: Uint32Array };
+  /** The arrows of the field named in the request's `vectors`. */
+  arrows: ArrowBuffers | null;
 }
 
 export interface LoadResult {
@@ -55,7 +58,9 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     const wireframe = message.wireframe ? buildWireframe(mesh, topo, message.mask) : null;
     const lines = buildLineCells(mesh, message.mask);
     const points = buildPointCells(mesh, topo, message.points, message.mask);
-    const result: BuildResult = { surface, wireframe, lines, points };
+    const vector = vectorFields(mesh).find((f) => f.name === message.vectors);
+    const arrows = vector ? buildArrows(topo, vector.values, vector.components, message.mask) : null;
+    const result: BuildResult = { surface, wireframe, lines, points, arrows };
     const transfer: ArrayBuffer[] = [
       surface.positions.buffer,
       surface.cellIds.buffer,
@@ -67,6 +72,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       points.cellIds.buffer,
     ] as ArrayBuffer[];
     if (wireframe) transfer.push(wireframe.positions.buffer as ArrayBuffer, wireframe.cellIds.buffer as ArrayBuffer);
+    if (arrows) transfer.push(arrows.centers.buffer as ArrayBuffer, arrows.vectors.buffer as ArrayBuffer, arrows.cellIds.buffer as ArrayBuffer);
     postMessage({ request: message.request, result }, { transfer });
   } catch (error) {
     if ('request' in message) postMessage({ request: message.request, error: String(error) });

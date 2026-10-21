@@ -393,3 +393,30 @@ export function buildPointCells(mesh: MeshGeometry, topo: Topology, everyCell: b
   });
   return { positions, cellIds };
 }
+
+export interface ArrowBuffers {
+  /** Where each arrow is centered: the centroid of its cell. */
+  centers: Float32Array;
+  /** The vector of each arrow; the components a field of a 1D or 2D mesh does not have are 0. */
+  vectors: Float32Array;
+  cellIds: Uint32Array;
+}
+
+/** One arrow per visible cell for a field with \a components (1 to 3) values per cell (Vectors representation).
+ * A cell whose vector is zero or not finite gets none: it has no direction. */
+export function buildArrows(topo: Topology, values: ArrayLike<number>, components: number, mask?: Uint8Array): ArrowBuffers {
+  const cells: number[] = [];
+  for (let c = 0; c < topo.numCells; c++) {
+    if (mask && !mask[c]) continue;
+    let sum = 0;
+    for (let k = 0; k < components; k++) sum += values[components * c + k] ** 2;
+    if (sum > 0 && Number.isFinite(sum)) cells.push(c);
+  }
+  const centers = new Float32Array(3 * cells.length);
+  const vectors = new Float32Array(3 * cells.length);
+  cells.forEach((c, n) => {
+    centers.set(topo.centroids.subarray(3 * c, 3 * c + 3), 3 * n);
+    for (let k = 0; k < components; k++) vectors[3 * n + k] = values[components * c + k];
+  });
+  return { centers, vectors, cellIds: Uint32Array.from(cells) };
+}

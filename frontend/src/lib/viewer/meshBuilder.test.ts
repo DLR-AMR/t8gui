@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
+import { buildArrows, buildSurface, buildTopology, buildWireframe, type MeshGeometry } from './meshBuilder';
 import { distinctColoring, elementDataAt, fieldOptions, fieldValues, legendTicks } from './coloring';
+import { representationOptions, vectorFields } from './display';
 import { HARD_CONFLICTS } from './colormaps';
 import { decodePayload } from '../api/payload';
 import { highlightPython } from '../ui/python';
@@ -79,6 +80,17 @@ describe('buildSurface', () => {
 
   it('builds the wireframe of all unique edges', () => {
     expect(buildWireframe(mesh, topo).positions.length).toBe(20 * 6);
+  });
+});
+
+describe('buildArrows', () => {
+  it('centers an arrow on each visible cell with a direction and pads the vectors of 2D fields', () => {
+    const topo = buildTopology(hybrid2d());
+    const arrows = buildArrows(topo, [1, 2, 0, 0, NaN, 1], 2);
+    expect(Array.from(arrows.cellIds)).toEqual([0]);
+    expect(Array.from(arrows.vectors)).toEqual([1, 2, 0]);
+    expect(Array.from(arrows.centers)).toEqual(Array.from(topo.centroids.subarray(0, 3)));
+    expect(Array.from(buildArrows(topo, [1, 0, 0, 1, 0, 3], 2, Uint8Array.from([0, 1, 1])).cellIds)).toEqual([1, 2]);
   });
 });
 
@@ -173,6 +185,10 @@ describe('element data', () => {
     expect(Array.from(fieldValues(mesh, 'data:v'))).toEqual([5, 2]);
     expect(Array.from(fieldValues(mesh, 'data:v:1'))).toEqual([4, 0]);
     expect(elementDataAt(mesh, 1)).toEqual([['v', '(0.000, 0.000, 2.000)']]);
+    // Arrows need one component per dimension of the mesh.
+    expect(vectorFields(mesh)).toEqual([]);
+    expect(representationOptions(mesh).find((r) => r.id === 'vectors')).toEqual({ id: 'vectors', label: 'Vectors (needs element data with 1 component)', disabled: true });
+    expect(vectorFields({ ...mesh, dim: 3 }).map((f) => f.name)).toEqual(['data:v']);
   });
 });
 

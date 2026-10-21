@@ -1,8 +1,17 @@
 // Per-object display settings (what the Display panel edits).
 
+import type { MeshField, MeshPayload } from '../api/payload';
 import type { ColoringSettings } from './coloring';
 
-export type Representation = 'surface' | 'surface-edges' | 'wireframe' | 'points';
+export type Representation = 'surface' | 'surface-edges' | 'wireframe' | 'points' | 'vectors';
+
+const REPRESENTATIONS: { id: Representation; label: string }[] = [
+  { id: 'surface-edges', label: 'Surface with edges' },
+  { id: 'surface', label: 'Surface' },
+  { id: 'wireframe', label: 'Wireframe' },
+  { id: 'points', label: 'Points' },
+  { id: 'vectors', label: 'Vectors' },
+];
 
 /** Opacity of a see-through part unless the display settings give one. */
 export const SEE_THROUGH_OPACITY = 0.2;
@@ -23,6 +32,9 @@ export interface DisplaySettings {
   hidden: number[];
   /** Draw the space-filling curve through the element centroids. */
   sfcCurve: boolean;
+  /** The Vectors style: the element data field it draws (see vectorField) and the length of an arrow per unit of
+   * magnitude (missing in old settings: the first field, 1). */
+  vectors?: { field: string; scale: number };
 }
 
 /** Defaults for an object: forests with several levels are colored by level, everything else by tree. */
@@ -38,5 +50,24 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     threshold: { enabled: false, field: 'level', min: 0, max: 0, seeThrough: false, seeThroughOpacity: SEE_THROUGH_OPACITY },
     hidden: [],
     sfcCurve: false,
+    vectors: { field: '', scale: 1 },
   };
+}
+
+/** The element data the Vectors style can draw: fields with one component per dimension of the mesh. */
+export function vectorFields(mesh: MeshPayload): MeshField[] {
+  return mesh.dim > 0 ? mesh.fields.filter((f) => f.elementData && f.components === mesh.dim) : [];
+}
+
+/** The field the Vectors style draws: the chosen one, or else the first one it can draw. */
+export function vectorField(mesh: MeshPayload, display: DisplaySettings): MeshField | undefined {
+  const fields = vectorFields(mesh);
+  return fields.find((f) => f.name === display.vectors?.field) ?? fields[0];
+}
+
+/** The styles for the select, Vectors greyed out with the reason when \a mesh has nothing it can draw. */
+export function representationOptions(mesh: MeshPayload | null | undefined): { id: Representation; label: string; disabled: boolean }[] {
+  const components = mesh ? `${mesh.dim} component${mesh.dim === 1 ? '' : 's'}` : '';
+  const reason = !mesh ? 'show the object first' : mesh.dim === 0 ? 'not for vertices' : vectorFields(mesh).length === 0 ? `needs element data with ${components}` : '';
+  return REPRESENTATIONS.map((r) => (r.id === 'vectors' && reason ? { ...r, label: `${r.label} (${reason})`, disabled: true } : { ...r, disabled: false }));
 }

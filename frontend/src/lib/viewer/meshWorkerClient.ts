@@ -36,7 +36,7 @@ export class MeshWorkerClient {
     return { key, info };
   }
 
-  build(key: number, options: { mask?: Uint8Array; shrink: number; wireframe: boolean; points: boolean }): Promise<BuildResult> {
+  build(key: number, options: { mask?: Uint8Array; shrink: number; wireframe: boolean; points: boolean; vectors?: string }): Promise<BuildResult> {
     const mask = options.mask ? options.mask.slice() : undefined;
     return this.call<BuildResult>({ type: 'build', key, ...options, mask }, mask ? [mask.buffer] : []);
   }

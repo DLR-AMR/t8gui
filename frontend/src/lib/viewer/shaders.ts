@@ -123,6 +123,74 @@ void main() {
   fragColor = vec4(float(id & 255u), float((id >> 8) & 255u), float((id >> 16) & 255u), float(id >> 24)) / 255.0;
 }`;
 
+// The arrows of the Vectors representation: one instance of an arrow along +y, 1 long and centered on the origin, per
+// cell. The vertex shader turns it towards the cell's vector and scales it to the vector's length times `scale`.
+const arrowTransform = /* glsl */ `
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat3 normalMatrix;
+uniform float scale;
+in vec3 position;
+in vec3 normal;
+in vec3 center;
+in vec3 vector;
+in uint cellId;
+/** Place the arrow; false for a vector that has become 0 in single precision, which gets no arrow. */
+bool placeArrow(out vec3 viewNormal) {
+  float magnitude = length(vector);
+  if (magnitude == 0.0) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // beyond the far plane
+    return false;
+  }
+  vec3 axis = vector / magnitude;
+  vec3 side = normalize(cross(abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), axis));
+  mat3 turn = mat3(side, axis, cross(side, axis));
+  viewNormal = normalize(normalMatrix * (turn * normal));
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(center + turn * position * (magnitude * scale), 1.0);
+  return true;
+}`;
+
+const arrowVertex = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform sampler2D cellColors;
+uniform int textureWidth;
+${arrowTransform}
+flat out vec4 vColor;
+out vec3 vNormal;
+void main() {
+  int id = int(cellId);
+  vColor = texelFetch(cellColors, ivec2(id % textureWidth, id / textureWidth), 0);
+  placeArrow(vNormal);
+}`;
+
+const arrowFragment = /* glsl */ `
+precision highp float;
+uniform vec3 selectionColor;
+uniform float opacity;
+uniform float ambient;
+flat in vec4 vColor;
+in vec3 vNormal;
+out vec4 fragColor;
+void main() {
+  // The light of the surface shader.
+  const vec3 keyLight = normalize(vec3(-0.35, 0.45, 1.0));
+  float diffuse = clamp(dot(normalize(vNormal), keyLight) / keyLight.z, 0.0, 1.0);
+  vec3 base = vColor.a > 0.5 ? selectionColor : vColor.rgb;
+  fragColor = vec4(base * (ambient + (1.0 - ambient) * diffuse) + vec3(0.06 * pow(diffuse, 24.0)), opacity);
+}`;
+
+const arrowPickVertex = /* glsl */ `
+precision highp float;
+precision highp int;
+${arrowTransform}
+flat out uint vCell;
+void main() {
+  vCell = cellId;
+  vec3 viewNormal;
+  placeArrow(viewNormal);
+}`;
+
 export function surfaceMaterial(colors: THREE.DataTexture): THREE.RawShaderMaterial {
   return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -169,6 +237,31 @@ export function pickMaterial(pointSize = 6): THREE.RawShaderMaterial {
     fragmentShader: pickFragment,
     side: THREE.DoubleSide,
     uniforms: { pickBase: { value: 0 }, pointSize: { value: pointSize } },
+  });
+}
+
+export function arrowMaterial(colors: THREE.DataTexture): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: arrowVertex,
+    fragmentShader: arrowFragment,
+    uniforms: {
+      cellColors: { value: colors },
+      textureWidth: { value: colors.image.width },
+      selectionColor: { value: new THREE.Color(0xffffff) },
+      scale: { value: 1 },
+      opacity: { value: 1 },
+      ambient: { value: 0.55 },
+    },
+  });
+}
+
+export function arrowPickMaterial(): THREE.RawShaderMaterial {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: arrowPickVertex,
+    fragmentShader: pickFragment,
+    uniforms: { pickBase: { value: 0 }, scale: { value: 1 } },
   });
 }
 

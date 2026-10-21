@@ -40,7 +40,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - Every object is shown in a tree with eye toggles, renaming, deletion and VTK export.
   - Creating an object hides its input, as in ParaView.
 - **View:**
-  - **Representations:** surface with edges, surface, wireframe and points.
+  - **Representations:** surface with edges, surface, wireframe, points, and vectors: an arrow in each element for element data with one component per dimension of the mesh, as long as its magnitude times a factor.
   - **Rendering options:** opacity, shrink, clipping of whole elements, and thresholds on any field.
   - **Camera and export:** ±X/±Y/±Z/isometric views, perspective or orthographic projection, PNG screenshots.
 - **Coloring:**

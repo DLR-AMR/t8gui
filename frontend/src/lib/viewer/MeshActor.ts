@@ -5,13 +5,15 @@ import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MeshPayload } from '../api/payload';
 import { applySelection, computeColors, fieldValues, type Legend } from './coloring';
 import type { Theme } from './colormaps';
-import { SEE_THROUGH_OPACITY, type DisplaySettings } from './display';
+import { SEE_THROUGH_OPACITY, vectorField, type DisplaySettings } from './display';
 import type { BuildResult, LoadResult } from './mesh.worker';
+import type { ArrowBuffers } from './meshBuilder';
 import type { MeshWorkerClient } from './meshWorkerClient';
-import { createColorTexture, lineMaterial, pickMaterial, surfaceMaterial } from './shaders';
+import { arrowMaterial, arrowPickMaterial, createColorTexture, lineMaterial, pickMaterial, surfaceMaterial } from './shaders';
 
 export interface ThemeColors {
   theme: Theme;
@@ -27,6 +29,25 @@ function geometryFrom(positions: Float32Array, cellIds: Uint32Array, index?: Uin
   if (edge) geometry.setAttribute('edgeDistance', new THREE.BufferAttribute(edge, 4, true));
   if (index) geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** One instance of the arrow per cell (shaders.ts): along +y, 1 long and centered on the origin, with ParaView's
+ * proportions. The arrow is built for each geometry, as geometries that share attributes break when one of them is
+ * disposed. */
+function arrowsFrom(arrows: ArrowBuffers) {
+  const shaft = new THREE.CylinderGeometry(0.03, 0.03, 0.65, 12).translate(0, -0.175, 0);
+  const head = new THREE.ConeGeometry(0.1, 0.35, 12).translate(0, 0.325, 0);
+  const arrow = mergeGeometries([shaft, head])!;
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setIndex(arrow.index);
+  geometry.setAttribute('position', arrow.getAttribute('position'));
+  geometry.setAttribute('normal', arrow.getAttribute('normal'));
+  geometry.setAttribute('center', new THREE.InstancedBufferAttribute(arrows.centers, 3));
+  geometry.setAttribute('vector', new THREE.InstancedBufferAttribute(arrows.vectors, 3));
+  geometry.setAttribute('cellId', new THREE.InstancedBufferAttribute(arrows.cellIds, 1));
+  geometry.instanceCount = arrows.cellIds.length;
+  for (const part of [shaft, head, arrow]) part.dispose();
   return geometry;
 }
 
@@ -54,15 +75,19 @@ export class MeshActor {
   readonly lineMat: THREE.RawShaderMaterial;
   readonly wireMat: THREE.RawShaderMaterial;
   readonly pointMat: THREE.RawShaderMaterial;
+  readonly arrowMat: THREE.RawShaderMaterial;
   /** The see-through parts, each with its own materials (for its opacity) and objects. */
   readonly seeThrough: { spec: SeeThroughSpec; materials: Materials; depth: THREE.RawShaderMaterial; objects: Part[] }[];
   readonly pickMeshMat = pickMaterial();
   readonly pickLineMat = pickMaterial();
   readonly pickPointMat = pickMaterial();
+  readonly pickArrowMat = arrowPickMaterial();
   surface: THREE.Mesh | null = null;
   wireframe: THREE.LineSegments | null = null;
   lines: THREE.LineSegments | null = null;
   points: THREE.Points | null = null;
+  /** The arrows of the Vectors representation. */
+  arrows: THREE.Mesh | null = null;
   curve: Line2 | null = null;
   legend: Legend = { title: '', kind: 'none' };
   /** Drawing buffer size in pixels, needed by the screen-space curve material. */
@@ -88,6 +113,7 @@ export class MeshActor {
     this.lineMat = lineMaterial(this.colors);
     this.wireMat = lineMaterial(this.colors);
     this.pointMat = lineMaterial(this.colors);
+    this.arrowMat = arrowMaterial(this.colors);
     this.seeThrough = SEE_THROUGH.map((spec) => ({
       spec,
       materials: { surface: surfaceMaterial(this.colors), line: lineMaterial(this.colors), wire: lineMaterial(this.colors), point: lineMaterial(this.colors) },
@@ -146,16 +172,18 @@ export class MeshActor {
     for (const cell of d.hidden) hiddenHash = (Math.imul(hiddenHash, 31) + cell) | 0;
     // The opacity of a see-through part is a uniform; changing it needs no new geometry.
     const filters = [d.clip, d.threshold].map((filter) => ({ ...filter, seeThroughOpacity: undefined }));
-    const key = JSON.stringify([d.representation, d.shrink, ...filters, d.hidden.length, hiddenHash]);
+    // The Vectors representation draws the arrows of one field (the cut parts get none) and the wireframe.
+    const vectors = d.representation === 'vectors' ? vectorField(this.mesh, d)?.name : undefined;
+    const key = JSON.stringify([d.representation, vectors, d.shrink, ...filters, d.hidden.length, hiddenHash]);
     if (!force && key === this.builtKey) return false;
     this.builtKey = key;
     const version = ++this.buildVersion;
     const state = this.computeMask();
-    const options = { shrink: d.shrink, wireframe: d.representation === 'wireframe', points: d.representation === 'points' };
+    const options = { shrink: d.shrink, wireframe: d.representation === 'wireframe' || d.representation === 'vectors', points: d.representation === 'points' };
     const only = (kind: number) => (state?.includes(kind) ? state.map((s) => (s === kind ? 1 : 0)) : undefined);
     const mask = state?.map((s) => (s === 1 ? 1 : 0));
     const [result, ...seeThrough] = await Promise.all([
-      this.worker.build(this.workerKey, { mask, ...options }),
+      this.worker.build(this.workerKey, { mask, ...options, vectors }),
       ...this.seeThrough.map(({ spec }) => {
         const part = only(spec.state);
         return part ? this.worker.build(this.workerKey, { mask: part, ...options }) : null;
@@ -188,7 +216,7 @@ export class MeshActor {
   }
 
   private replaceGeometry(result: BuildResult, seeThrough: (BuildResult | null)[]) {
-    for (const object of [this.surface, this.wireframe, this.lines, this.points, ...this.seeThrough.flatMap((p) => p.objects)]) {
+    for (const object of [this.surface, this.wireframe, this.lines, this.points, this.arrows, ...this.seeThrough.flatMap((p) => p.objects)]) {
       if (object) {
         this.group.remove(object);
         object.geometry.dispose();
@@ -199,6 +227,14 @@ export class MeshActor {
       { surface: this.surfaceMat, line: this.lineMat, wire: this.wireMat, point: this.pointMat },
       true,
     ));
+    this.arrows = null;
+    if (result.arrows && result.arrows.cellIds.length > 0) {
+      this.arrows = new THREE.Mesh(arrowsFrom(result.arrows), this.arrowMat);
+      // The geometry's bounds are those of a single arrow at the origin.
+      this.arrows.frustumCulled = false;
+      this.arrows.userData.pick = this.pickArrowMat;
+      this.group.add(this.arrows);
+    }
     this.seeThrough.forEach((part, i) => {
       part.objects = [];
       const built = seeThrough[i];
@@ -259,19 +295,26 @@ export class MeshActor {
   applyRepresentation() {
     const d = this.display;
     const surfaceVisible = d.representation === 'surface' || d.representation === 'surface-edges';
+    const wireframeVisible = d.representation === 'wireframe' || d.representation === 'vectors';
     if (this.surface) this.surface.visible = surfaceVisible;
-    if (this.wireframe) this.wireframe.visible = d.representation === 'wireframe';
+    if (this.wireframe) this.wireframe.visible = wireframeVisible;
     if (this.points) this.points.visible = d.representation === 'points' || this.mesh.dim === 0;
+    if (this.arrows) this.arrows.visible = d.representation === 'vectors';
     for (const object of this.seeThrough.flatMap((p) => p.objects)) {
       const kind = object.userData.kind;
-      object.visible = kind === 'surface' ? surfaceVisible : kind === 'wireframe' ? d.representation === 'wireframe' : kind === 'points' ? d.representation === 'points' || this.mesh.dim === 0 : true;
+      object.visible = kind === 'surface' ? surfaceVisible : kind === 'wireframe' ? wireframeVisible : kind === 'points' ? d.representation === 'points' || this.mesh.dim === 0 : true;
     }
+    // Next to the arrows, which carry the colors, the wireframe is drawn in one color.
+    for (const material of [this.wireMat, ...this.seeThrough.map((p) => p.materials.wire)]) {
+      material.uniforms.useCellColors.value = d.coloring.field === 'solid' || d.representation === 'vectors' ? 0 : 1;
+    }
+    for (const material of [this.arrowMat, this.pickArrowMat]) material.uniforms.scale.value = d.vectors?.scale ?? 1;
     for (const material of [this.surfaceMat, ...this.seeThrough.map((p) => p.materials.surface)]) {
       material.uniforms.showEdges.value = d.representation === 'surface-edges' ? 1 : 0;
       material.uniforms.edgeWidth.value = d.edgeWidth;
     }
     const transparent = d.opacity < 0.999;
-    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat]) {
+    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, this.arrowMat]) {
       material.uniforms.opacity.value = d.opacity;
       material.transparent = transparent;
       material.depthWrite = !transparent;
@@ -301,13 +344,10 @@ export class MeshActor {
   setThemeColors(theme: ThemeColors) {
     const parts = this.seeThrough.map((p) => p.materials);
     for (const material of [this.surfaceMat, ...parts.map((m) => m.surface)]) material.uniforms.edgeColor.value.set(theme.edge);
-    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, ...parts.flatMap((m) => Object.values(m))]) {
+    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, this.arrowMat, ...parts.flatMap((m) => Object.values(m))]) {
       material.uniforms.selectionColor.value.set(theme.selection);
     }
-    for (const material of [this.wireMat, ...parts.map((m) => m.wire)]) {
-      material.uniforms.useCellColors.value = this.display.coloring.field === 'solid' ? 0 : 1;
-      material.uniforms.solidColor.value.set(theme.wire);
-    }
+    for (const material of [this.wireMat, ...parts.map((m) => m.wire)]) material.uniforms.solidColor.value.set(theme.wire);
   }
 
   setSelection(cells: Iterable<number>) {
@@ -335,7 +375,7 @@ export class MeshActor {
     const seeThrough = this.seeThrough.flatMap((p) => p.objects);
     if (pick) for (const object of seeThrough) object.visible = object.visible && !!object.userData.pick;
     else this.applyRepresentation();
-    for (const object of [this.surface, this.wireframe, this.lines, this.points, ...seeThrough]) {
+    for (const object of [this.surface, this.wireframe, this.lines, this.points, this.arrows, ...seeThrough]) {
       if (!object?.userData.pick) continue;
       const pickMat = object.userData.pick as THREE.RawShaderMaterial;
       if (pick) {
@@ -349,9 +389,9 @@ export class MeshActor {
   }
 
   dispose() {
-    for (const object of [this.surface, this.wireframe, this.lines, this.points, ...this.seeThrough.flatMap((p) => p.objects)]) object?.geometry.dispose();
+    for (const object of [this.surface, this.wireframe, this.lines, this.points, this.arrows, ...this.seeThrough.flatMap((p) => p.objects)]) object?.geometry.dispose();
     const seeThroughMaterials = this.seeThrough.flatMap((p) => [...Object.values(p.materials), p.depth]);
-    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, ...seeThroughMaterials, this.pickMeshMat, this.pickLineMat, this.pickPointMat]) {
+    for (const material of [this.surfaceMat, this.lineMat, this.wireMat, this.pointMat, this.arrowMat, ...seeThroughMaterials, this.pickMeshMat, this.pickLineMat, this.pickPointMat, this.pickArrowMat]) {
       material.dispose();
     }
     this.colors.dispose();
