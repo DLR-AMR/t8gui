@@ -3,6 +3,7 @@
   import ReportFile from '../ReportFile.svelte';
   import { api } from '../../api/client';
   import { app } from '../../state/app.svelte';
+  import { windowScreenshot } from '../windowScreenshot';
 
   let description = $state('');
   let writing = $state(false);
@@ -15,7 +16,7 @@
   async function write() {
     writing = true;
     try {
-      const screenshot = (await app.viewer?.screenshot()) ?? null;
+      const screenshot = await windowScreenshot((await app.viewer?.screenshot()) ?? null);
       report = await api.report(description.trim(), screenshot);
     } catch (error) {
       app.notify('error', `Could not write the report: ${error instanceof Error ? error.message : error}`);
@@ -31,7 +32,7 @@
   {:else}
     <p class="muted">
       For a problem that did not crash t8code, such as a mesh that looks wrong. Like a crash report, the report has the
-      versions, the pipeline with a script that replays it and the log of all ranks, and also a screenshot of the view.
+      versions, the pipeline with a script that replays it and the log of all ranks, and also a screenshot of the window.
     </p>
     <!-- svelte-ignore a11y_autofocus -->
     <textarea bind:value={description} rows="6" placeholder="What is wrong? (optional)" aria-label="What is wrong? (optional)" autofocus></textarea>

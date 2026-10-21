@@ -119,7 +119,7 @@ When the t8code worker crashes, or you kill it while a command runs, the server 
 
 Reports are meant to be shared, so they name neither you nor your machine: the home directory appears as `~` and the machine name as `<host>`. Input files that you opened from disk are named without their directory and are not included; attach them to the issue if they are needed to reproduce it.
 
-For a problem that did not crash t8code, such as a mesh that looks wrong, the bug button in the toolbar writes a report on request. It goes into a directory `t8gui-report-<date>-<time>` and its `.tar.gz` next to the crash reports and has what a crash report has except the command, plus what you describe and a screenshot of the view (`screenshot.png`).
+For a problem that did not crash t8code, such as a mesh that looks wrong, the bug button in the toolbar writes a report on request. It goes into a directory `t8gui-report-<date>-<time>` and its `.tar.gz` next to the crash reports and has what a crash report has except the command, plus what you describe and a screenshot of the window with the view, the legend and the panels (`screenshot.png`).
 
 To report a bug, [open an issue](https://github.com/DLR-AMR/t8gui/issues/new?template=bug_report.yml) and attach the report's `.tar.gz` file. The crash popup and the report dialog link there.
 

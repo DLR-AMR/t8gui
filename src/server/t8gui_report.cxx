@@ -400,7 +400,7 @@ write_log (std::ostringstream &out, const json &lines)
  * \param [in] lines        The log lines of the server and of all ranks.
  * \param [in] crash        As passed to t8gui_session_config::on_crash, or t8gui_session::report_context.
  * \param [in] description  What the user sees (user reports).
- * \param [in] screenshot   A PNG image of the view, may be empty (user reports).
+ * \param [in] screenshot   A PNG image of the browser window, may be empty (user reports).
  * \return the paths of the new directory and its archive, empty if they could not be written (the reason is logged).
  */
 t8gui_report_info
@@ -479,7 +479,7 @@ write_report (t8gui_app &app, const json &lines, const json &crash, bool crashed
   if (!crashed) {
     out << "## Problem\n\n" << (description.empty () ? "The user did not describe it." : description) << "\n\n";
     if (!screenshot.empty ()) {
-      out << "![The view in the browser](screenshot.png)\n\n";
+      out << "![The browser window](screenshot.png)\n\n";
     }
   }
   else if (command.is_object ()) {
