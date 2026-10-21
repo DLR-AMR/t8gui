@@ -4,6 +4,9 @@ import type { ColoringSettings } from './coloring';
 
 export type Representation = 'surface' | 'surface-edges' | 'wireframe' | 'points';
 
+/** Opacity of a see-through part unless the display settings give one. */
+export const SEE_THROUGH_OPACITY = 0.2;
+
 export interface DisplaySettings {
   representation: Representation;
   coloring: ColoringSettings;
@@ -12,9 +15,10 @@ export interface DisplaySettings {
   shrink: number;
   edgeWidth: number;
   pointSize: number;
-  /** `seeThrough`: draw what is cut away translucent instead of not at all (missing in old settings: off). */
-  clip: { enabled: boolean; axis: 0 | 1 | 2; position: number; invert: boolean; seeThrough?: boolean };
-  threshold: { enabled: boolean; field: string; min: number; max: number; seeThrough?: boolean };
+  /** `seeThrough`: draw what is cut away translucent, with `seeThroughOpacity`, instead of not at all (missing in old
+   * settings: off, SEE_THROUGH_OPACITY). */
+  clip: { enabled: boolean; axis: 0 | 1 | 2; position: number; invert: boolean; seeThrough?: boolean; seeThroughOpacity?: number };
+  threshold: { enabled: boolean; field: string; min: number; max: number; seeThrough?: boolean; seeThroughOpacity?: number };
   /** Cells hidden by the user (hide/isolate selection). */
   hidden: number[];
   /** Draw the space-filling curve through the element centroids. */
@@ -30,8 +34,8 @@ export function defaultDisplay(kind: 'cmesh' | 'forest', levelsVary = false): Di
     shrink: 1,
     edgeWidth: 1.2,
     pointSize: 6,
-    clip: { enabled: false, axis: 0, position: 0.5, invert: false, seeThrough: false },
-    threshold: { enabled: false, field: 'level', min: 0, max: 0, seeThrough: false },
+    clip: { enabled: false, axis: 0, position: 0.5, invert: false, seeThrough: false, seeThroughOpacity: SEE_THROUGH_OPACITY },
+    threshold: { enabled: false, field: 'level', min: 0, max: 0, seeThrough: false, seeThroughOpacity: SEE_THROUGH_OPACITY },
     hidden: [],
     sfcCurve: false,
   };

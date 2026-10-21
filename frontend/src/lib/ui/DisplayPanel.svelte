@@ -3,7 +3,7 @@
   import type { PipelineObject } from '../api/types';
   import { fieldOptions, fieldValues, valueRange } from '../viewer/coloring';
   import { COLORMAPS } from '../viewer/colormaps';
-  import type { DisplaySettings, Representation } from '../viewer/display';
+  import { SEE_THROUGH_OPACITY, type DisplaySettings, type Representation } from '../viewer/display';
   import FieldOptions from './FieldOptions.svelte';
   import Section from './Section.svelte';
 
@@ -151,6 +151,13 @@
       <span>Cut part</span>
       <span><input type="checkbox" checked={!!display.clip.seeThrough} onchange={(e) => update((d) => (d.clip.seeThrough = e.currentTarget.checked))} /> see-through</span>
     </label>
+    {#if display.clip.seeThrough}
+      {@const opacity = display.clip.seeThroughOpacity ?? SEE_THROUGH_OPACITY}
+      <label class="field">
+        <span>Its opacity</span>
+        <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.clip.seeThroughOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
+      </label>
+    {/if}
   </Section>
 
   <Section id="threshold" title="Threshold" enabled={display.threshold.enabled} onenable={enableThreshold}>
@@ -172,6 +179,13 @@
       <span>Cut part</span>
       <span><input type="checkbox" checked={!!display.threshold.seeThrough} onchange={(e) => update((d) => (d.threshold.seeThrough = e.currentTarget.checked))} /> see-through</span>
     </label>
+    {#if display.threshold.seeThrough}
+      {@const opacity = display.threshold.seeThroughOpacity ?? SEE_THROUGH_OPACITY}
+      <label class="field">
+        <span>Its opacity</span>
+        <span class="slider"><input type="range" min="0.05" max="1" step="0.05" value={opacity} oninput={(e) => update((d) => (d.threshold.seeThroughOpacity = numberValue(e)))} /><span class="num">{opacity.toFixed(2)}</span></span>
+      </label>
+    {/if}
   </Section>
 {/if}
 
