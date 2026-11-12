@@ -1,0 +1,163 @@
+name: Claude
+
+# Claude Code as the Claude GitHub App (claude[bot]), billed to the Claude subscription behind CLAUDE_CODE_OAUTH_TOKEN
+# (a secret of the environment `claude`, restricted to the branch main).
+# It works on an issue or pull request when someone with write access mentions @claude or labels an issue `approved`,
+# and once a day it opens the pull request for a new final t8code release. Its rules are in .claude/CLAUDE.md
+# ("On GitHub").
+
+on:
+  # No pull_request_review(_comment): those run on the pull request's merge ref, which the `claude` environment refuses.
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened, labeled]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      t8code_tag:
+        description: "t8code release to update to, for example v4.0.0-26.11. Empty: the latest final release."
+        required: false
+
+jobs:
+  claude:
+    # Start a runner only when Claude is addressed. Only sandro-elsweijer approves issues, so on issues only they and,
+    # once the issue is approved, its author can address Claude; on pull requests everyone with write access can.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+        (github.event.issue.pull_request || github.event.sender.login == 'sandro-elsweijer' ||
+          (github.event.sender.login == github.event.issue.user.login &&
+            contains(github.event.issue.labels.*.name, 'approved')))) ||
+      (github.event_name == 'issues' && github.event.action == 'opened' && github.event.sender.login == 'sandro-elsweijer' &&
+        (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))) ||
+      (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved' &&
+        github.event.sender.login == 'sandro-elsweijer')
+    runs-on: ubuntu-24.04
+    # CLAUDE_CODE_OAUTH_TOKEN is a secret of this environment, which only main may use. A workflow pushed on another
+    # branch, by a person or by Claude, therefore can't read it.
+    environment: claude
+    timeout-minutes: 90
+    concurrency:
+      group: claude-${{ github.event.issue.number || github.event.pull_request.number || 't8code-release' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write # authenticates the Claude GitHub App
+      actions: read # lets Claude read CI results
+    env:
+      # For gh in the steps before Claude; the action gives Claude the token of the Claude GitHub App instead.
+      GH_TOKEN: ${{ github.token }}
+      # The runner may have fewer cores than the tests use ranks.
+      OMPI_MCA_rmaps_base_oversubscribe: 1
+    steps:
+      # Scheduled or manual run: is there a final t8code release without a t8gui release (tag, branch or pull
+      # request)? Plain shell, so a day without a new release costs no Claude usage.
+      - name: Find an unhandled t8code release
+        id: release
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          FORCED: ${{ inputs.t8code_tag }}
+        run: |
+          set -euo pipefail
+          t8code_tag="${FORCED:-}"
+          if [ -z "$t8code_tag" ]; then
+            t8code_tag=$(gh api 'repos/DLR-AMR/t8code/releases?per_page=20' -q '[.[]
+              | select(.draft == false and .prerelease == false)
+              | select(.tag_name | test("(?i)rc|alpha|beta") | not)][0].tag_name // ""')
+          fi
+          if [ -z "$t8code_tag" ]; then
+            echo "No final t8code release found."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The t8gui tag that tag-release.yml creates when the pull request is merged.
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/CMakeLists.txt" -H 'Accept: application/vnd.github.raw' \
+            | sed -n 's/^project *(t8gui VERSION \([0-9.]*\).*/\1/p')
+          short="${t8code_tag##*-}"
+          branch="claude/t8code-${short}"
+          tag="v${version}-${short}"
+          handled=false
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1 && handled=true
+          gh api "repos/$GITHUB_REPOSITORY/branches/$branch" > /dev/null 2>&1 && handled=true
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&head=$GITHUB_REPOSITORY_OWNER:$branch" -q length)" != 0 ] \
+            && handled=true
+          echo "t8code ${t8code_tag}, branch ${branch}, tag ${tag}, handled: ${handled}"
+          {
+            echo "t8code_tag=$t8code_tag"
+            echo "branch=$branch"
+            echo "tag=$tag"
+            echo "run=$([ "$handled" = true ] && echo false || echo true)"
+          } >> "$GITHUB_OUTPUT"
+
+      # The issue author answers on an approved issue: was the label added by sandro-elsweijer? Others with triage
+      # access could add it too.
+      - name: Check who approved the issue
+        id: approval
+        if: >-
+          github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+          github.event.sender.login != 'sandro-elsweijer'
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          approver=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/events" \
+            -q '.[] | select(.event == "labeled" and .label.name == "approved") | .actor.login' | tail -n 1)
+          echo "approved by: ${approver:-nobody}"
+          echo "run=$([ "$approver" = sandro-elsweijer ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
+        with:
+          fetch-depth: 0
+
+      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17 and the browser for screenshots.
+      - name: Install dependencies
+        if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-17 cmake libopenmpi-dev ninja-build nodejs npm \
+            openmpi-bin zlib1g-dev
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Cache fetched dependencies
+        if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
+        uses: actions/cache@v4
+        with:
+          path: build/_deps/*-src
+          key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          trigger_phrase: "@claude"
+          label_trigger: "approved"
+          branch_prefix: "claude/"
+          additional_permissions: |
+            actions: read
+          # On an issue, Claude reads only the comments of sandro-elsweijer, the author and itself, so nobody else
+          # can slip instructions into an approved issue. Empty on pull requests: all comments.
+          include_comments_by_actor: >-
+            ${{ github.event.issue && !github.event.issue.pull_request &&
+            format('sandro-elsweijer,{0},claude[bot]', github.event.issue.user.login) || '' }}
+          # No Co-Authored-By trailer: commit messages must not contain an anthropic.com address (DLR rule), and
+          # claude[bot] is the author anyway.
+          settings: |
+            { "attribution": { "commit": "", "pr": "" } }
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Bash"
+            --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git tag:*),Bash(gh release create:*)"
+          # Empty for mentions and labels: the action then works on the issue or pull request.
+          prompt: >-
+            ${{ steps.release.outputs.run == 'true' && format('t8code {0} is a new final release. Open the t8gui
+            release pull request for it as described in .claude/CLAUDE.md ("On GitHub", "t8code releases"): branch
+            {1} from main, which merging tags as {2}. Read the release notes with `gh release view {0} -R
+            DLR-AMR/t8code`.', steps.release.outputs.t8code_tag, steps.release.outputs.branch,
+            steps.release.outputs.tag) || '' }}

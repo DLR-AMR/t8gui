@@ -220,6 +220,18 @@ Do not run `pip install`, `conda install -n base`, `apt install`, or similar aga
 - **MPI detection:** `CMAKE_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` in the environment can make CMake pick another MPI's library. Check the `Found MPI_C:` line of the configure output.
 - **Fixed port:** the Playwright test uses port 18230, so don't run two test suites at the same time.
 
+## On GitHub
+
+`.github/workflows/claude.yml` runs you as `claude[bot]` on a fresh Ubuntu runner: when someone mentions `@claude`, labels an issue `approved`, or once a day for a new t8code release. Every run uses the maintainer's Claude subscription, so read only what the task needs and stop when it is done.
+
+- **The runner** has Open MPI, Node.js, `clang-format-17` and Playwright's Chromium; don't install anything else. `gh` is logged in. Build and verify as in "Verification Checkpoints" before you push, with screenshots for UI changes.
+- **Issues:** only `sandro-elsweijer` approves an issue, by adding the `approved` label or by asking you with `@claude` to implement it. After that, the issue's author can answer your questions too; the workflow starts you on issues for nobody else. Never work on an issue labeled `rejected`.
+- **Questions:** if something in an issue is unclear, ask in a comment that mentions its author and `sandro-elsweijer`, and stop. Say that the answer must contain `@claude`, or you won't see it. First check whether a pull request already refers to it; if so, link it in a comment instead.
+- **Pull requests:** asked on a pull request, push to its branch. For an issue, work on a `claude/` branch and open the pull request against `main` with `gh pr create`; its description says what changed and why, how you verified it, and `Closes #<n>`. Never push to `main`, never force-push, never create tags or releases.
+- **Reports** attached to an issue: download the `.tar.gz` with `curl -L -H "Authorization: token $GH_TOKEN"` and reproduce as in "Reports from the user". If you can't get the report or an input file, ask for it in a comment.
+- **A t8code bug** (see "t8code Bugs: Don't Work Around Them"): don't open a pull request. Comment once with a bug report ready to file at DLR-AMR/t8code: title, what happens, the smallest reproduction you found, expected and actual behavior, and the t8code version from `cmake/t8code-version.txt`.
+- **t8code releases:** every final t8code release (no draft, prerelease or release candidate) gets a pull request from the branch `claude/t8code-<rolling part>` (`v4.0.0-26.11` → `claude/t8code-26.11`), even if `cmake/t8code-version.txt` holds a development commit. It sets that file to the release tag and adapts t8gui to the API changes in the release notes. If t8gui needs something the release doesn't have yet, say so in the description; don't work around it. Merging tags the release (`tag-release.yml`).
+
 ---
 
 # Important Instructions Reminders
