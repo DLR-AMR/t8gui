@@ -114,12 +114,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17 and the browser for screenshots.
+      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17, OpenCASCADE (INSTALL.md) and the browser for
+      # screenshots.
       - name: Install dependencies
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-format-17 cmake libopenmpi-dev ninja-build nodejs npm \
+          sudo apt-get install -y --no-install-recommends clang-format-17 cmake libocct-foundation-dev \
+            libocct-modeling-algorithms-dev libocct-modeling-data-dev libopenmpi-dev ninja-build nodejs npm \
             openmpi-bin zlib1g-dev
           cd frontend
           npm ci
