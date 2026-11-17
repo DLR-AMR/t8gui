@@ -1,7 +1,7 @@
 # Thirdparty dependencies of t8gui.
 #
 #  - t8code (worker only): either the pinned release, fetched and built as part of this project (FETCH, default),
-#    or an installed t8code found via find_package (SYSTEM), e.g. a development build.
+#    or an installed t8code found via find_package (SYSTEM), e.g. a development build. T8CODE_ROOT=<prefix> selects it.
 #  - cpp-httplib and nlohmann/json (server and worker protocol), header-only, fetched at a pinned version.
 
 include (FetchContent)
@@ -79,7 +79,17 @@ if (POLICY CMP0135)
   cmake_policy (SET CMP0135 NEW)
 endif ()
 
-set (T8GUI_T8CODE_PROVIDER "FETCH" CACHE STRING
+# T8CODE_ROOT (CMake variable or environment variable) names the prefix an own t8code is installed to. It selects
+# the installed t8code unless T8GUI_T8CODE_PROVIDER says otherwise.
+if (NOT DEFINED T8CODE_ROOT AND DEFINED ENV{T8CODE_ROOT})
+  set (T8CODE_ROOT "$ENV{T8CODE_ROOT}")
+endif ()
+if (T8CODE_ROOT)
+  set (t8gui_t8code_provider_default "SYSTEM")
+else ()
+  set (t8gui_t8code_provider_default "FETCH")
+endif ()
+set (T8GUI_T8CODE_PROVIDER "${t8gui_t8code_provider_default}" CACHE STRING
      "Where t8code comes from: FETCH builds the pinned release, SYSTEM uses find_package (T8CODE)")
 set_property (CACHE T8GUI_T8CODE_PROVIDER PROPERTY STRINGS FETCH SYSTEM)
 # The t8code release fetched when T8GUI_T8CODE_PROVIDER=FETCH. It lives in a file of its own, so that an update
@@ -183,6 +193,12 @@ if (T8GUI_BUILD_WORKER)
     # MPI C++ bindings via mpi.h and then require libmpi_cxx; skip them, t8code only uses the C API.
     target_compile_definitions (T8 PRIVATE OMPI_SKIP_MPICXX=1 MPICH_SKIP_MPICXX=1)
   elseif (T8GUI_T8CODE_PROVIDER STREQUAL "SYSTEM")
+    if (T8CODE_ROOT AND NOT DEFINED T8CODE_DIR)
+      if (NOT EXISTS "${T8CODE_ROOT}/cmake")
+        message (FATAL_ERROR "T8CODE_ROOT=${T8CODE_ROOT} is no t8code installation: ${T8CODE_ROOT}/cmake is missing")
+      endif ()
+      set (T8CODE_DIR "${T8CODE_ROOT}/cmake")
+    endif ()
     # An installed t8code ships the configs of its bundled sc and p4est next to its own config.
     if (DEFINED T8CODE_DIR)
       if (NOT DEFINED SC_DIR)

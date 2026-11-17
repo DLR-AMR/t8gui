@@ -4,6 +4,8 @@ This guide builds t8gui on **Ubuntu 24.04 or 22.04**, also under WSL2 on Windows
 
 You don't need a t8code installation: the build downloads t8code (the release or commit named in `cmake/t8code-version.txt`) with libsc and p4est and builds them into t8gui.
 
+To use your own t8code instead, install it (`cmake --install`) and configure t8gui with `-DT8CODE_ROOT=<prefix>` or the environment variable `T8CODE_ROOT=<prefix>`. Nothing is downloaded then, and the options `T8GUI_T8CODE_ENABLE_VTK` and `T8GUI_T8CODE_ENABLE_OCC` have no effect: your installation decides. t8code 4 or newer is needed.
+
 ## 1. Install the packages
 
 **Ubuntu 24.04:**
