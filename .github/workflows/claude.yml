@@ -54,6 +54,12 @@ jobs:
     env:
       # The runner may have fewer cores than the tests use ranks.
       OMPI_MCA_rmaps_base_oversubscribe: 1
+      # The run ends when Claude ends its turn, which kills background commands. Claude Code moves a command that
+      # runs longer than its timeout to the background, so an OCC build was killed before Claude could commit. Long
+      # commands run in the foreground instead, up to 30 minutes.
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 1
+      BASH_DEFAULT_TIMEOUT_MS: 1800000
+      BASH_MAX_TIMEOUT_MS: 1800000
     steps:
       # Scheduled or manual run: is there a final t8code release without a t8gui release (tag, branch or pull
       # request)? Plain shell, so a day without a new release costs no Claude usage.
