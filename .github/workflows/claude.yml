@@ -135,7 +135,7 @@ jobs:
 
       # Keeps the credential it stores (no persist-credentials: false): the action fetches a pull request's branch
       # with it, then replaces it with its own token before Claude starts.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
         with:
           fetch-depth: 0
@@ -234,7 +234,7 @@ jobs:
       # runs on main restore. ci.yml saves the cache.
       - name: Restore fetched dependencies
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/_deps/*-src
           key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}

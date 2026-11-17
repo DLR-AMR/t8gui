@@ -21,10 +21,10 @@ jobs:
           apt-get install -y --no-install-recommends build-essential ca-certificates cmake git libmpich-dev mpich \
             ninja-build nodejs npm python3 zlib1g-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache fetched dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/_deps/*-src
           key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload screenshots of failed browser tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-results-debian-mpich
           path: frontend/test-results/
@@ -68,10 +68,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake libopenmpi-dev ninja-build nodejs npm \
             openmpi-bin zlib1g-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache fetched dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/_deps/*-src
           key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}
@@ -97,7 +97,7 @@ jobs:
 
       - name: Upload screenshots of failed browser tests
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-results-ubuntu-openmpi
           path: frontend/test-results/
