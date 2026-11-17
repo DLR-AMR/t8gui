@@ -87,7 +87,9 @@ class AppState {
   legends = $state.raw<Record<number, Legend>>({});
 
   selection = $state<{ objectId: number | null; cells: number[] }>({ objectId: null, cells: [] });
-  details = $state<ElementDetails | null>(null);
+  details = $state.raw<ElementDetails | null>(null);
+  /** Draw the local coordinate system in the selected element. */
+  showFrame = $state(load('t8gui.showFrame', false));
   hover = $state<{ objectId: number; cell: number } | null>(null);
 
   mode = $state<InteractionMode>('rotate');
@@ -540,22 +542,34 @@ class AppState {
 
   clearSelection() {
     this.selection = { objectId: null, cells: [] };
-    this.details = null;
+    this.setDetails(null);
     for (const id of Object.keys(this.meshes)) this.viewer?.setSelection(Number(id), []);
+  }
+
+  setShowFrame(show: boolean) {
+    this.showFrame = show;
+    save('t8gui.showFrame', show);
+    this.viewer?.setElementOverlay(this.details, show);
+  }
+
+  /** The details of the selected element, which the viewer draws the faces and the local coordinate system of. */
+  private setDetails(details: ElementDetails | null) {
+    this.details = details;
+    this.viewer?.setElementOverlay(details, this.showFrame);
   }
 
   private async loadDetails() {
     const { objectId, cells } = this.selection;
     if (objectId === null || cells.length !== 1) {
-      this.details = null;
+      this.setDetails(null);
       return;
     }
     try {
       const mesh = this.meshes[objectId];
       const details = await api.element(objectId, mesh ? elementId(mesh, cells[0]) : cells[0]);
-      if (this.selection.objectId === objectId && this.selection.cells[0] === cells[0]) this.details = details;
+      if (this.selection.objectId === objectId && this.selection.cells[0] === cells[0]) this.setDetails(details);
     } catch (error) {
-      this.details = null;
+      this.setDetails(null);
       this.notify('error', String(error instanceof Error ? error.message : error));
     }
   }

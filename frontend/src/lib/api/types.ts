@@ -249,7 +249,13 @@ export interface ElementDetails {
   level: number;
   shape: Eclass;
   tree_class: Eclass;
+  /** The corners in t8code's order. */
   corners: [number, number, number][];
+  /** For each face the numbers of its corners (in `corners`); missing for subelements, whose faces are not those of
+   * their shape. */
+  face_corners?: number[][];
+  /** The local coordinate system: the origin and the end of each axis (as many as the dimension of the shape). */
+  frame: [number, number, number][];
   centroid: [number, number, number];
   volume: number;
   linear_id?: string;

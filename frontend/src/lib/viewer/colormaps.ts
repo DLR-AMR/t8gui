@@ -40,6 +40,18 @@ export const SOFT_CONFLICTS: [number, number][] = [
  * vertex, line, quad, triangle, hex, tet, prism, pyramid -> palette slot. */
 export const SHAPE_SLOTS = [0, 0, 0, 1, 0, 6, 1, 2];
 
+/** Palette slot of each face of an element, by shape (as in SHAPE_SLOTS). Faces that touch never get a hard conflict
+ * for lines, quads, triangles, hexahedra and tetrahedra (opposite faces of a hexahedron are 0/1, 2/3 and 4/5); a
+ * prism and a pyramid have one, so the faces are numbered beside their colors too. */
+export const FACE_SLOTS = [[], [2, 5], [2, 5, 0, 6], [0, 2, 3], [2, 5, 0, 6, 1, 3], [0, 2, 3, 4], [0, 2, 3, 4, 6], [0, 2, 3, 4, 6]];
+
+/** Colors of the x, y and z axes: in the corner of the view and in the local coordinate system of an element. */
+export const AXIS_COLORS = [0xe34948, 0x1baf7a, 0x2a78d6];
+
+export function faceColor(shape: number, face: number, theme: Theme): string {
+  return CATEGORICAL[theme][FACE_SLOTS[shape][face]];
+}
+
 export interface Colormap {
   id: string;
   label: string;
