@@ -4,8 +4,6 @@
   import { tooltip } from './tooltip';
   import { SHAPE_LABELS, elementDataAt, fieldValues, formatValue } from '../viewer/coloring';
   import { cellOfElement, elementId } from '../api/payload';
-  import { ECLASS_NAMES } from '../api/types';
-  import { faceColor } from '../viewer/colormaps';
 
   const objectId = $derived(app.selection.objectId);
   const object = $derived(app.object(objectId));
@@ -13,8 +11,6 @@
   const cells = $derived(app.selection.cells);
   const isForest = $derived(object?.kind === 'forest');
   const details = $derived(app.details);
-  /** The number of the shape of the selected element, to color its faces. */
-  const shape = $derived(details ? ECLASS_NAMES.indexOf(details.shape) : 0);
 
   const columns = $derived.by(() => {
     if (!mesh) return null;
@@ -117,7 +113,7 @@
             {#each elementDataAt(mesh, cells[0]) as [label, value] (label)}<dt>{label}</dt><dd class="num">{value}</dd>{/each}
           {/if}
         </dl>
-        <h4>Corners <span class="muted">(t8code order)</span></h4>
+        <h4>Corners</h4>
         <ol class="corners mono" start="0">
           {#each details.corners as corner, i (i)}<li>{corner.map(formatValue).join(', ')}</li>{/each}
         </ol>
@@ -127,12 +123,19 @@
         </label>
         {#if details.face_corners}
           <h4>Faces</h4>
-          <ul class="face-colors">
+          <ul class="face-list">
             {#each details.face_corners as ids, face (face)}
               <li>
-                <span class="swatch" style:background={faceColor(shape, face, app.effectiveTheme)}></span>
-                <span>face {face}</span>
-                <span class="muted num">corners {ids.join(', ')}</span>
+                <button
+                  type="button"
+                  class="face-btn"
+                  aria-pressed={app.highlightedFace === face}
+                  use:tooltip={{ label: 'Highlight this face in the view' }}
+                  onclick={() => app.toggleFace(face)}
+                >
+                  <span>face {face}</span>
+                  <span class="muted num">corners {ids.join(', ')}</span>
+                </button>
               </li>
             {/each}
           </ul>
@@ -267,23 +270,32 @@
     gap: 6px;
     font-size: var(--fs-sm);
   }
-  .face-colors {
+  .face-list {
     margin: 0;
     padding: 0;
     list-style: none;
     font-size: var(--fs-sm);
   }
-  .face-colors li {
+  .face-btn {
     display: flex;
+    width: 100%;
     align-items: center;
-    gap: 6px;
-    padding: 2px 0;
-  }
-  .swatch {
-    width: 12px;
-    height: 12px;
-    flex: none;
+    gap: 8px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .face-btn:hover {
+    border-color: var(--border-control-hover);
+  }
+  .face-btn[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
   .faces {
     width: 100%;

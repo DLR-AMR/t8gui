@@ -63,7 +63,7 @@ export class Viewer {
   private readonly axesCamera = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
   private readonly axes = new THREE.Group();
   private overlay: THREE.Group | null = null;
-  private overlayInput: { details: ElementDetails; showFrame: boolean } | null = null;
+  private overlayInput: { details: ElementDetails; face: number | null; showFrame: boolean } | null = null;
   private readonly loading = new Map<number, number>();
   private disposed = false;
 
@@ -195,9 +195,10 @@ export class Viewer {
     this.invalidate(false);
   }
 
-  /** Draw the faces (and with \a showFrame the local coordinate system) of the selected element, or nothing. */
-  setElementOverlay(details: ElementDetails | null, showFrame: boolean) {
-    this.overlayInput = details && { details, showFrame };
+  /** Highlight \a face of the selected element (if not null) and with \a showFrame draw its local axes; or draw
+   * nothing for no \a details. */
+  setElementOverlay(details: ElementDetails | null, face: number | null, showFrame: boolean) {
+    this.overlayInput = details && { details, face, showFrame };
     this.rebuildOverlay();
     this.invalidate(false);
   }
@@ -209,8 +210,8 @@ export class Viewer {
       this.overlay = null;
     }
     if (!this.overlayInput) return;
-    const { details, showFrame } = this.overlayInput;
-    this.overlay = buildElementOverlay(details, showFrame, this.theme.theme, this.worldOffset);
+    const { details, face, showFrame } = this.overlayInput;
+    this.overlay = buildElementOverlay(details, face, showFrame, this.theme.selection, this.worldOffset);
     this.scene.add(this.overlay);
   }
 

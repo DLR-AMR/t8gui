@@ -88,6 +88,8 @@ class AppState {
 
   selection = $state<{ objectId: number | null; cells: number[] }>({ objectId: null, cells: [] });
   details = $state.raw<ElementDetails | null>(null);
+  /** The face of the selected element that is highlighted in the view. */
+  highlightedFace = $state<number | null>(null);
   /** Draw the local coordinate system in the selected element. */
   showFrame = $state(load('t8gui.showFrame', false));
   hover = $state<{ objectId: number; cell: number } | null>(null);
@@ -549,13 +551,20 @@ class AppState {
   setShowFrame(show: boolean) {
     this.showFrame = show;
     save('t8gui.showFrame', show);
-    this.viewer?.setElementOverlay(this.details, show);
+    this.viewer?.setElementOverlay(this.details, this.highlightedFace, show);
   }
 
-  /** The details of the selected element, which the viewer draws the faces and the local coordinate system of. */
+  /** Highlight a face of the selected element in the view; the same face again clears it. */
+  toggleFace(face: number) {
+    this.highlightedFace = this.highlightedFace === face ? null : face;
+    this.viewer?.setElementOverlay(this.details, this.highlightedFace, this.showFrame);
+  }
+
+  /** The details of the selected element, which the viewer draws a face and the local coordinate system of. */
   private setDetails(details: ElementDetails | null) {
     this.details = details;
-    this.viewer?.setElementOverlay(details, this.showFrame);
+    this.highlightedFace = null;
+    this.viewer?.setElementOverlay(details, null, this.showFrame);
   }
 
   private async loadDetails() {
