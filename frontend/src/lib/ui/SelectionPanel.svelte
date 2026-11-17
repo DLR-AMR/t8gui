@@ -113,10 +113,33 @@
             {#each elementDataAt(mesh, cells[0]) as [label, value] (label)}<dt>{label}</dt><dd class="num">{value}</dd>{/each}
           {/if}
         </dl>
-        <h4>Corners <span class="muted">(VTK order)</span></h4>
-        <ol class="corners mono">
+        <h4>Corners</h4>
+        <ol class="corners mono" start="0">
           {#each details.corners as corner, i (i)}<li>{corner.map(formatValue).join(', ')}</li>{/each}
         </ol>
+        <label class="frame-toggle">
+          <input type="checkbox" checked={app.showFrame} onchange={(e) => app.setShowFrame(e.currentTarget.checked)} />
+          Show local coordinate system
+        </label>
+        {#if details.face_corners}
+          <h4>Faces</h4>
+          <ul class="face-list">
+            {#each details.face_corners as ids, face (face)}
+              <li>
+                <button
+                  type="button"
+                  class="face-btn"
+                  aria-pressed={app.highlightedFace === face}
+                  use:tooltip={{ label: 'Highlight this face in the view' }}
+                  onclick={() => app.toggleFace(face)}
+                >
+                  <span>face {face}</span>
+                  <span class="muted num">corners {ids.join(', ')}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
         {#if details.faces}
           <h4>Face neighbors</h4>
           <table class="faces">
@@ -237,9 +260,42 @@
     overflow-wrap: anywhere;
   }
   .corners {
-    margin: 0;
+    margin: 0 0 6px;
     padding-left: 22px;
     font-size: var(--fs-xs);
+  }
+  .frame-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+  }
+  .face-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-sm);
+  }
+  .face-btn {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .face-btn:hover {
+    border-color: var(--border-control-hover);
+  }
+  .face-btn[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
   .faces {
     width: 100%;

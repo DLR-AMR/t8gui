@@ -40,6 +40,9 @@ export const SOFT_CONFLICTS: [number, number][] = [
  * vertex, line, quad, triangle, hex, tet, prism, pyramid -> palette slot. */
 export const SHAPE_SLOTS = [0, 0, 0, 1, 0, 6, 1, 2];
 
+/** Colors of the x, y and z axes: in the corner of the view and in the local coordinate system of an element. */
+export const AXIS_COLORS = [0xe34948, 0x1baf7a, 0x2a78d6];
+
 export interface Colormap {
   id: string;
   label: string;

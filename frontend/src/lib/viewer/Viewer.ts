@@ -3,6 +3,9 @@
 
 import * as THREE from 'three';
 import { decodePayload, type MeshPayload } from '../api/payload';
+import type { ElementDetails } from '../api/types';
+import { AXIS_COLORS } from './colormaps';
+import { buildElementOverlay, disposeOverlay, setOverlayResolution } from './elementOverlay';
 import { CameraController } from './cameraController';
 import type { DisplaySettings } from './display';
 import { MeshActor, type ThemeColors } from './MeshActor';
@@ -59,6 +62,8 @@ export class Viewer {
   private readonly axesScene = new THREE.Scene();
   private readonly axesCamera = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
   private readonly axes = new THREE.Group();
+  private overlay: THREE.Group | null = null;
+  private overlayInput: { details: ElementDetails; face: number | null; showFrame: boolean } | null = null;
   private readonly loading = new Map<number, number>();
   private disposed = false;
 
@@ -106,6 +111,7 @@ export class Viewer {
     for (const actor of this.actors.values()) actor.dispose();
     this.actors.clear();
     this.worker.terminate();
+    if (this.overlay) disposeOverlay(this.overlay);
     this.pickTarget.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -189,8 +195,29 @@ export class Viewer {
     this.invalidate(false);
   }
 
+  /** Highlight \a face of the selected element (if not null) and with \a showFrame draw its local axes; or draw
+   * nothing for no \a details. */
+  setElementOverlay(details: ElementDetails | null, face: number | null, showFrame: boolean) {
+    this.overlayInput = details && { details, face, showFrame };
+    this.rebuildOverlay();
+    this.invalidate(false);
+  }
+
+  private rebuildOverlay() {
+    if (this.overlay) {
+      this.scene.remove(this.overlay);
+      disposeOverlay(this.overlay);
+      this.overlay = null;
+    }
+    if (!this.overlayInput) return;
+    const { details, face, showFrame } = this.overlayInput;
+    this.overlay = buildElementOverlay(details, face, showFrame, this.theme.selection, this.worldOffset);
+    this.scene.add(this.overlay);
+  }
+
   setTheme(theme: ViewerTheme) {
     this.theme = theme;
+    this.rebuildOverlay();
     for (const actor of this.actors.values()) {
       actor.recolor(theme);
       actor.updateCurve(theme.theme);
@@ -291,6 +318,7 @@ export class Viewer {
     this.controller.sync(size.x / size.y);
     const ratio = renderer.getPixelRatio();
     for (const actor of this.actors.values()) actor.setResolution(size.x * ratio, size.y * ratio);
+    if (this.overlay) setOverlayResolution(this.overlay, size.x * ratio, size.y * ratio);
     // The canvas is transparent; the viewport's CSS gradient shows through.
     renderer.setRenderTarget(null);
     renderer.setScissorTest(false);
@@ -301,7 +329,7 @@ export class Viewer {
   }
 
   private buildAxes() {
-    const colors = [0xe34948, 0x1baf7a, 0x2a78d6];
+    const colors = AXIS_COLORS;
     const directions = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
     directions.forEach((direction, i) => {
       const arrow = new THREE.ArrowHelper(direction, new THREE.Vector3(), 1, colors[i], 0.28, 0.14);
@@ -388,11 +416,14 @@ export class Viewer {
       base += actor.numCells;
     }
     this.controller.sync(size.x / size.y);
+    // The overlay is not something to pick.
+    if (this.overlay) this.overlay.visible = false;
     renderer.setRenderTarget(this.pickTarget);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(this.scene, this.controller.camera);
     renderer.setRenderTarget(null);
+    if (this.overlay) this.overlay.visible = true;
     for (const actor of this.actors.values()) actor.usePickMaterials(false, 0);
     this.pickBases = bases;
     this.pickDirty = false;

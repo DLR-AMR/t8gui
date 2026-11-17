@@ -453,16 +453,6 @@ triangle_area (const double *a, const double *b, const double *c)
 }
 
 t8gui_json
-corners_json (const double (*corners)[3], int num_corners)
-{
-  t8gui_json list = t8gui_json::array ();
-  for (int k = 0; k < num_corners; ++k) {
-    list.push_back ({ corners[k][0], corners[k][1], corners[k][2] });
-  }
-  return list;
-}
-
-t8gui_json
 centroid_json (const double (*corners)[3], int num_corners)
 {
   double centroid[3] = { 0, 0, 0 };
@@ -472,6 +462,49 @@ centroid_json (const double (*corners)[3], int num_corners)
     }
   }
   return { centroid[0], centroid[1], centroid[2] };
+}
+
+/** The corners of a \a shape in t8code's order, given in VTK's order. */
+t8gui_json
+corners_t8code_json (t8_eclass_t shape, const double (*vtk)[3])
+{
+  t8gui_json list = t8gui_json::array ();
+  for (int k = 0; k < t8_eclass_num_vertices[shape]; ++k) {
+    const double *corner = vtk[t8_eclass_t8_to_vtk_corner_number[shape][k]];
+    list.push_back ({ corner[0], corner[1], corner[2] });
+  }
+  return list;
+}
+
+/** For each face of a \a shape the numbers of its corners (in t8code's order, as in corners_t8code_json). */
+t8gui_json
+face_corners_json (t8_eclass_t shape)
+{
+  t8gui_json faces = t8gui_json::array ();
+  for (int face = 0; face < t8_eclass_num_faces[shape]; ++face) {
+    t8gui_json face_corners = t8gui_json::array ();
+    for (int k = 0; k < t8_eclass_num_vertices[t8_eclass_face_types[shape][face]]; ++k) {
+      face_corners.push_back (t8_face_vertex_to_tree_vertex[shape][face][k]);
+    }
+    faces.push_back (face_corners);
+  }
+  return faces;
+}
+
+/** The origin and the unit points of the axes in reference coordinates: the local coordinate system of an element
+ * or tree. */
+constexpr double frame_ref[4][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+
+/** The local coordinate system of a \a shape: the points of frame_ref, mapped through the geometry to \a mapped,
+ * as many axes as the dimension of the shape. */
+t8gui_json
+frame_json (t8_eclass_t shape, const double (*mapped)[3])
+{
+  t8gui_json frame = t8gui_json::array ();
+  for (int axis = 0; axis <= t8_eclass_to_dimension[shape]; ++axis) {
+    frame.push_back ({ mapped[axis][0], mapped[axis][1], mapped[axis][2] });
+  }
+  return frame;
 }
 
 /** Fill the global ids of all ghost leaves (collective, cached per forest). */
@@ -565,10 +598,18 @@ forest_element_details (t8gui_worker &worker, t8gui_object &object, t8_gloidx_t 
                 { "level", level },
                 { "shape", t8gui_eclass_name (shape) },
                 { "tree_class", t8gui_eclass_name (tree_class) },
-                { "corners", corners_json (corners, num_corners) },
+                { "corners", corners_t8code_json (shape, corners) },
                 { "centroid", centroid_json (corners, num_corners) },
                 { "volume", t8gui_cell_volume (shape, corners) } };
+    /* One point at a time, as in element_nodes_vtk, for the subelement scheme. */
+    double frame[4][3];
+    for (int axis = 0; axis <= t8_eclass_to_dimension[shape]; ++axis) {
+      t8_forest_element_from_ref_coords (forest, ltree, element, frame_ref[axis], 1, frame[axis]);
+    }
+    details["frame"] = frame_json (shape, frame);
     if (!object.has_subelements) {
+      /* The faces of a subelement are not those of its shape. */
+      details["face_corners"] = face_corners_json (shape);
       details["linear_id"] = std::to_string (scheme->element_get_linear_id (tree_class, element, level));
       details["child_id"] = level > 0 ? scheme->element_get_child_id (tree_class, element) : -1;
     }
@@ -636,6 +677,17 @@ cmesh_tree_details (t8gui_worker &worker, t8gui_object &object, t8_gloidx_t gid)
     for (int k = 0; k < num_corners; ++k) {
       std::memcpy (corners[t8_eclass_t8_to_vtk_corner_number[eclass][k]], &out[3 * k], sizeof (double) * 3);
     }
+    /* The geometry reads the reference coordinates of dim values per point. */
+    double frame_in[4 * 3] = {};
+    double frame_out[4 * 3];
+    for (int axis = 0; axis <= dim; ++axis) {
+      for (int d = 0; d < dim; ++d) {
+        frame_in[axis * dim + d] = frame_ref[axis][d];
+      }
+    }
+    t8_geometry_evaluate (cmesh, gid, frame_in, dim + 1, frame_out);
+    double frame[4][3];
+    std::memcpy (frame, frame_out, sizeof (double) * 3 * (dim + 1));
     t8gui_json faces = t8gui_json::array ();
     for (int face = 0; face < t8_eclass_num_faces[eclass]; ++face) {
       int dual_face = -1, orientation = 0;
@@ -654,7 +706,9 @@ cmesh_tree_details (t8gui_worker &worker, t8gui_object &object, t8_gloidx_t gid)
                 { "level", 0 },
                 { "shape", t8gui_eclass_name (eclass) },
                 { "tree_class", t8gui_eclass_name (eclass) },
-                { "corners", corners_json (corners, num_corners) },
+                { "corners", corners_t8code_json (eclass, corners) },
+                { "face_corners", face_corners_json (eclass) },
+                { "frame", frame_json (eclass, frame) },
                 { "centroid", centroid_json (corners, num_corners) },
                 { "volume", t8gui_cell_volume (eclass, corners) },
                 { "faces", faces } };

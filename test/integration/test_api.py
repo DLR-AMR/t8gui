@@ -221,6 +221,13 @@ def main():
         check(adapted["info"]["num_elements"] == 70, "refine two selected elements")
         element = client.command("object.element", id=adapted["id"], element=0)
         check(element["level"] == 4 and element["shape"] == "quad", "element details")
+        # Corners in t8code's order (z-order for a quad, VTK's would put the third corner diagonally opposite), the
+        # corners of each face, and the local coordinate system (origin and the ends of the x and y axes).
+        c = element["corners"]
+        check(c[1][0] > c[0][0] and c[1][1] == c[0][1] and c[2][0] == c[0][0] and c[2][1] > c[0][1],
+              "element corners are in t8code order")
+        check(element["face_corners"] == [[0, 2], [1, 3], [0, 1], [2, 3]], "element face corners")
+        check(element["frame"] == [c[0], c[1], c[2]], "element local coordinate system")
 
         msh = client.command("cmesh.msh", path=os.path.join(os.path.abspath(args.data),
                                                             "circlesquare_hybrid_hole.msh"))
