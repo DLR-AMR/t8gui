@@ -139,12 +139,21 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Keeps the credential it stores (no persist-credentials: false): the action fetches a pull request's branch
-      # with it, then replaces it with its own token before Claude starts.
+      # No stored credential: since checkout v6 it sits in a file that .git/config includes, which the action doesn't
+      # clear, so Claude's pushes would use the workflow's token (and start no CI). The action only needs a credential
+      # to fetch the branch it starts from; the remote URL below gives it one, and the action replaces that URL with
+      # its own token before Claude starts.
       - uses: actions/checkout@v7
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Let the action fetch
+        if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
+        env:
+          TOKEN: ${{ github.token }}
+        run: git remote set-url origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
       # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17, OpenCASCADE (INSTALL.md), the browser for
       # screenshots, and bubblewrap and socat for the sandbox around Claude's commands.
@@ -227,6 +236,10 @@ jobs:
           EOF
           # Stop on a broken file, so that the sandbox can't silently stay off.
           jq -e . /etc/claude-code/managed-settings.json > /dev/null
+          # git asks a proxy without credentials first; the sandbox's proxy answers 407 and closes the connection,
+          # and curl then fails with "Proxy CONNECT aborted", so Claude couldn't push. Send the credentials right away,
+          # as curl, npm and gh do. System-wide, so it also holds in Claude's sandbox.
+          sudo git config --system http.proxyAuthMethod basic
           # The Playwright version of the frontend, read as data; the browser comes from that version on npm.
           version=$(jq -r '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
