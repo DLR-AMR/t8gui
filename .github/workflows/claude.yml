@@ -152,6 +152,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap clang-format-17 cmake libocct-foundation-dev \
             libocct-modeling-algorithms-dev libocct-modeling-data-dev libopenmpi-dev ninja-build nodejs npm \
             openmpi-bin socat zlib1g-dev
+          # Ubuntu 24.04's OpenCASCADE 7.6.3 package lacks NCollection_AliasedArray.hxx, which its own
+          # Poly_ArrayOfNodes.hxx includes. The header-only template comes from the same version (tag V7_6_3).
+          header=/usr/include/opencascade/NCollection_AliasedArray.hxx
+          if [ ! -f "$header" ]; then
+            occt=https://raw.githubusercontent.com/Open-Cascade-SAS/OCCT/b079fb9877ef64d4a8158a60fa157f59b096debb
+            curl -fsSL -o "$RUNNER_TEMP/aliased.hxx" "$occt/src/NCollection/NCollection_AliasedArray.hxx"
+            sha256=f3a4f8ec0cb0292ad8538fb5714fdf90149a989fb47e14383a1205a0c4889d59
+            echo "$sha256  $RUNNER_TEMP/aliased.hxx" | sha256sum -c -
+            sudo install -m 644 "$RUNNER_TEMP/aliased.hxx" "$header"
+          fi
           # Ubuntu 24.04 forbids the unprivileged user namespaces that bubblewrap needs.
           if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
