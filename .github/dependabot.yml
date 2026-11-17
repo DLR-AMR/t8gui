@@ -1,0 +1,11 @@
+# Once a month, one pull request that updates the actions in .github/workflows together with their commits in
+# .github/workflows/actions.lock.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

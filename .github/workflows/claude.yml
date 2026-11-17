@@ -2,9 +2,9 @@ name: Claude
 
 # Claude Code as the Claude GitHub App (claude[bot]), billed to the Claude subscription behind CLAUDE_CODE_OAUTH_TOKEN
 # (a secret of the environment `claude`, restricted to the branch main).
-# It works on an issue or pull request when someone with write access mentions @claude or labels an issue `approved`,
-# and once a day it opens the pull request for a new final t8code release. Its rules are in .claude/CLAUDE.md
-# ("On GitHub").
+# It works on an issue or pull request when sandro-elsweijer mentions @claude or labels an issue `approved`, when the
+# author of an approved issue answers it, and once a day it opens the pull request for a new final t8code release.
+# Its rules are in .claude/CLAUDE.md ("On GitHub").
 
 on:
   # No pull_request_review(_comment): those run on the pull request's merge ref, which the `claude` environment refuses.
@@ -22,18 +22,21 @@ on:
 
 jobs:
   claude:
-    # Start a runner only when Claude is addressed. Only sandro-elsweijer approves issues, so on issues only they and,
-    # once the issue is approved, its author can address Claude; on pull requests everyone with write access can.
+    # Start a runner only when Claude is addressed. Only sandro-elsweijer decides what Claude works on: only they can
+    # address it, except the author of an issue once it is approved (checked in a step below). On pull requests, only
+    # sandro-elsweijer can, because there Claude could be asked to do anything. The same holds for starting the release
+    # check by hand and for re-running a run.
     if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.run_attempt == '1' || github.triggering_actor == 'sandro-elsweijer') && (
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.event.sender.login == 'sandro-elsweijer') ||
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
-        (github.event.issue.pull_request || github.event.sender.login == 'sandro-elsweijer' ||
-          (github.event.sender.login == github.event.issue.user.login &&
-            contains(github.event.issue.labels.*.name, 'approved')))) ||
+        (github.event.sender.login == 'sandro-elsweijer' ||
+          (!github.event.issue.pull_request && github.event.sender.login == github.event.issue.user.login))) ||
       (github.event_name == 'issues' && github.event.action == 'opened' && github.event.sender.login == 'sandro-elsweijer' &&
         (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))) ||
       (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved' &&
-        github.event.sender.login == 'sandro-elsweijer')
+        github.event.sender.login == 'sandro-elsweijer'))
     runs-on: ubuntu-24.04
     # CLAUDE_CODE_OAUTH_TOKEN is a secret of this environment, which only main may use. A workflow pushed on another
     # branch, by a person or by Claude, therefore can't read it.
@@ -49,8 +52,11 @@ jobs:
       id-token: write # authenticates the Claude GitHub App
       actions: read # lets Claude read CI results
     env:
-      # For gh in the steps before Claude; the action gives Claude the token of the Claude GitHub App instead.
-      GH_TOKEN: ${{ github.token }}
+      # Claude runs code from pull requests and reports. Its commands get no credentials except the GitHub token, and
+      # run in Claude Code's sandbox (bubblewrap) with their own PID namespace, so they can't read
+      # CLAUDE_CODE_OAUTH_TOKEN from Claude's process. The managed settings written below pin this and limit the
+      # sandbox's network and writes, so a .claude/settings.json can't loosen it.
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
       # The runner may have fewer cores than the tests use ranks.
       OMPI_MCA_rmaps_base_oversubscribe: 1
     steps:
@@ -60,6 +66,7 @@ jobs:
         id: release
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
+          GH_TOKEN: ${{ github.token }}
           FORCED: ${{ inputs.t8code_tag }}
         run: |
           set -euo pipefail
@@ -73,6 +80,11 @@ jobs:
             echo "No final t8code release found."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          # The tag goes into GITHUB_OUTPUT, API paths and Claude's prompt.
+          if ! [[ "$t8code_tag" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Not a t8code tag: ${t8code_tag}"
+            exit 1
           fi
           # The t8gui tag that tag-release.yml creates when the pull request is merged.
           version=$(gh api "repos/$GITHUB_REPOSITORY/contents/CMakeLists.txt" -H 'Accept: application/vnd.github.raw' \
@@ -93,43 +105,117 @@ jobs:
             echo "run=$([ "$handled" = true ] && echo false || echo true)"
           } >> "$GITHUB_OUTPUT"
 
-      # The issue author answers on an approved issue: was the label added by sandro-elsweijer? Others with triage
-      # access could add it too.
-      - name: Check who approved the issue
+      # The issue's author answers Claude: did sandro-elsweijer approve the issue? Either the `approved` label, last
+      # added by them (others with triage access could add it too), or a comment of theirs to @claude. A `rejected`
+      # label overrides both.
+      - name: Check that the issue is approved
         id: approval
         if: >-
           github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
           github.event.sender.login != 'sandro-elsweijer'
         env:
+          GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
+          LABELED: ${{ contains(github.event.issue.labels.*.name, 'approved') }}
+          REJECTED: ${{ contains(github.event.issue.labels.*.name, 'rejected') }}
         run: |
           set -euo pipefail
-          approver=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/events" \
+          if [ "$REJECTED" = true ]; then
+            echo "The issue is rejected."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          labeler=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/events" \
             -q '.[] | select(.event == "labeled" and .label.name == "approved") | .actor.login' | tail -n 1)
-          echo "approved by: ${approver:-nobody}"
-          echo "run=$([ "$approver" = sandro-elsweijer ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # One count per page of comments.
+          mentions=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
+            -q '[.[] | select(.user.login == "sandro-elsweijer" and (.body | contains("@claude")))] | length' \
+            | awk '{ n += $1 } END { print n + 0 }')
+          echo "label approved: ${LABELED}, last added by ${labeler:-nobody}; @claude by sandro-elsweijer: ${mentions}"
+          if { [ "$LABELED" = true ] && [ "$labeler" = sandro-elsweijer ]; } || [ "$mentions" -gt 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
+      # Keeps the credential it stores (no persist-credentials: false): the action fetches a pull request's branch
+      # with it, then replaces it with its own token before Claude starts.
       - uses: actions/checkout@v4
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
         with:
           fetch-depth: 0
 
-      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17, OpenCASCADE (INSTALL.md) and the browser for
-      # screenshots.
+      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17, OpenCASCADE (INSTALL.md), the browser for
+      # screenshots, and bubblewrap and socat for the sandbox around Claude's commands.
+      # Nothing from the checkout runs here: code that runs before Claude could reach the subscription token through
+      # GITHUB_ENV or GITHUB_PATH, and main is not protected. The CMake build runs `npm ci` later, in Claude's sandbox.
       - name: Install dependencies
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang-format-17 cmake libocct-foundation-dev \
+          sudo apt-get install -y --no-install-recommends bubblewrap clang-format-17 cmake libocct-foundation-dev \
             libocct-modeling-algorithms-dev libocct-modeling-data-dev libopenmpi-dev ninja-build nodejs npm \
-            openmpi-bin zlib1g-dev
-          cd frontend
-          npm ci
-          npx playwright install --with-deps chromium
+            openmpi-bin socat zlib1g-dev
+          # Ubuntu 24.04 forbids the unprivileged user namespaces that bubblewrap needs.
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          # Without a working sandbox, Claude's commands could read the token: stop instead.
+          if ! bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net -- true; then
+            echo "::error::bubblewrap can't create PID and network namespaces for Claude's commands."
+            exit 1
+          fi
+          # Sandboxed commands can't use sudo, but the runner user may use Docker, and a container can read every
+          # process on the runner, Claude's included. Nothing Claude does needs Docker or a user service manager.
+          sudo systemctl stop docker.socket docker.service containerd.service || true # the check below decides
+          for socket in /run/docker.sock /run/containerd/containerd.sock "/run/user/$(id -u)/bus"; do
+            # A stopped socket unit leaves its file behind, so check whether anything still answers.
+            if [ -S "$socket" ] && socat -u /dev/null "UNIX-CONNECT:$socket" 2> /dev/null; then
+              echo "::error::${socket} still answers; through it, Claude's commands could leave the sandbox."
+              exit 1
+            fi
+          done
+          # Managed settings are root-owned and override every other settings file, including a .claude/settings.json
+          # written during the run. Claude's own Read tool runs in its process, so /proc/self/environ would show
+          # the token. The sandbox lets commands write only in the checkout, their temp directory and npm's cache, and
+          # reach only GitHub and the npm registry. WebFetch is off because it runs outside the sandbox. Unix sockets
+          # stay open for MPI and the server's worker; that is why Docker is stopped above.
+          sudo mkdir -p /etc/claude-code
+          sudo tee /etc/claude-code/managed-settings.json > /dev/null <<'EOF'
+          {
+            "env": { "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1" },
+            "permissions": { "deny": ["Read(//proc/**)", "WebFetch"] },
+            "sandbox": {
+              "enabled": true,
+              "failIfUnavailable": true,
+              "allowUnsandboxedCommands": false,
+              "filesystem": { "allowWrite": ["~/.npm"] },
+              "network": {
+                "allowManagedDomainsOnly": true,
+                "allowedDomains": ["github.com", "api.github.com", "codeload.github.com",
+                  "objects.githubusercontent.com", "release-assets.githubusercontent.com", "registry.npmjs.org"],
+                "allowAllUnixSockets": true
+              }
+            }
+          }
+          EOF
+          # Stop on a broken file, so that the sandbox can't silently stay off.
+          jq -e . /etc/claude-code/managed-settings.json > /dev/null
+          # The Playwright version of the frontend, read as data; the browser comes from that version on npm.
+          version=$(jq -r '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No Playwright version in frontend/package-lock.json: ${version}"
+            exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          npx -y "playwright@${version}" install --with-deps chromium
 
-      - name: Cache fetched dependencies
+      # Restore only: Claude builds code from pull requests and reports, which must not end up in a cache that later
+      # runs on main restore. ci.yml saves the cache.
+      - name: Restore fetched dependencies
         if: steps.release.outputs.run != 'false' && steps.approval.outputs.run != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: build/_deps/*-src
           key: deps-${{ hashFiles('cmake/T8guiDependencies.cmake') }}
@@ -141,20 +227,24 @@ jobs:
           trigger_phrase: "@claude"
           label_trigger: "approved"
           branch_prefix: "claude/"
+          # Also limits Claude's token to contents, pull requests and issues plus this. Without this input the
+          # token exchange picks the permissions, and the Claude GitHub App may also change workflows.
           additional_permissions: |
             actions: read
-          # On an issue, Claude reads only the comments of sandro-elsweijer, the author and itself, so nobody else
-          # can slip instructions into an approved issue. Empty on pull requests: all comments.
+          # Claude reads only the comments and reviews of sandro-elsweijer, the issue's or pull request's author and
+          # itself, so nobody else can slip instructions into its task. Comments of others can still be pointed out
+          # to it. Empty for the release check, which reads no comments.
           include_comments_by_actor: >-
-            ${{ github.event.issue && !github.event.issue.pull_request &&
-            format('sandro-elsweijer,{0},claude[bot]', github.event.issue.user.login) || '' }}
+            ${{ github.event.issue && format('sandro-elsweijer,{0},claude[bot]', github.event.issue.user.login) || '' }}
           # No Co-Authored-By trailer: commit messages must not contain an anthropic.com address (DLR rule), and
           # claude[bot] is the author anyway.
           settings: |
             { "attribution": { "commit": "", "pr": "" } }
+          # The action starts Claude in auto mode: a safety review checks every command that no rule allows. No
+          # allow rule for all of Bash: auto mode ignores it, and where auto mode is not available it would let
+          # every command run unchecked; without it, Claude can then run no commands.
           claude_args: |
             --max-turns 80
-            --allowedTools "Bash"
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git tag:*),Bash(gh release create:*)"
           # Empty for mentions and labels: the action then works on the issue or pull request.
           prompt: >-
