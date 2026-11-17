@@ -166,10 +166,13 @@ jobs:
             echo "::error::bubblewrap can't create PID and network namespaces for Claude's commands."
             exit 1
           fi
-          # Sandboxed commands can't use sudo, but the runner user may use Docker, and a container can read every
-          # process on the runner, Claude's included. Nothing Claude does needs Docker or a user service manager.
-          sudo systemctl stop docker.socket docker.service containerd.service || true # the check below decides
-          for socket in /run/docker.sock /run/containerd/containerd.sock "/run/user/$(id -u)/bus"; do
+          # Sandboxed commands can't use sudo, but they could ask Docker or the runner user's systemd (the image keeps
+          # one running with loginctl enable-linger) to start a process outside the sandbox, and that process could
+          # read Claude's token. Nothing Claude does needs either.
+          sudo systemctl stop docker.socket docker.service containerd.service "user@$(id -u).service" \
+            || true # the check below decides
+          for socket in /run/docker.sock /run/containerd/containerd.sock "/run/user/$(id -u)/bus" \
+            "/run/user/$(id -u)/systemd/private"; do
             # A stopped socket unit leaves its file behind, so check whether anything still answers.
             if [ -S "$socket" ] && socat -u /dev/null "UNIX-CONNECT:$socket" 2> /dev/null; then
               echo "::error::${socket} still answers; through it, Claude's commands could leave the sandbox."
@@ -244,7 +247,7 @@ jobs:
           # allow rule for all of Bash: auto mode ignores it, and where auto mode is not available it would let
           # every command run unchecked; without it, Claude can then run no commands.
           claude_args: |
-            --max-turns 80
+            --max-turns 200
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git tag:*),Bash(gh release create:*)"
           # Empty for mentions and labels: the action then works on the issue or pull request.
           prompt: >-
