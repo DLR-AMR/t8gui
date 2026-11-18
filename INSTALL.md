@@ -114,6 +114,19 @@ cmake --build build
 
 **Checking the result:** the configure output prints `Found OpenCASCADE` or `Found VTK`. In the GUI, VTK files become readable, and the CAD option in the Open dialog can be switched on.
 
+## Optional: your own t8code installation
+
+To build against a t8code you installed yourself instead of downloading one:
+
+```sh
+cmake -S . -B build -G Ninja -DT8GUI_T8CODE_PROVIDER=SYSTEM -DT8CODE_DIR=<prefix>/cmake
+cmake --build build
+```
+
+- `T8CODE_DIR` is the directory that contains `T8CODEConfig.cmake`, usually `<prefix>/cmake`.
+- Use the same MPI as t8code. The configure output prints `t8gui: using installed t8code <version>`.
+- The optional features (OpenCASCADE, VTK) are those your t8code was built with.
+
 ## Updating and uninstalling
 
 To update:
