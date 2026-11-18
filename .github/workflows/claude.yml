@@ -203,9 +203,10 @@ jobs:
           # these managed settings. They are root-owned and override every other settings file, including a
           # .claude/settings.json written during the run. The sandbox gives each command its own PID namespace and
           # removes the token variables from its environment, lets it write only in the checkout, its temp directory
-          # and npm's cache, and reach only GitHub and the npm registry. Unix sockets stay open for MPI and the
-          # server's worker; that is why Docker is stopped above. Outside the sandbox: hooks only from these settings
-          # (none), no WebFetch, and no reading of /proc, where Claude's own Read tool would see the token.
+          # and npm's cache, and reach only GitHub, the npm registry and the two GitLab servers that t8code downloads
+          # Eigen and Gmsh from. Unix sockets stay open for MPI and the server's worker; that is why Docker is stopped
+          # above. Outside the sandbox: hooks only from these settings (none), no WebFetch, and no reading of /proc,
+          # where Claude's own Read tool would see the token.
           # Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: it is meant for runs on requests of people without write access
           # and keeps Claude Code out of auto mode, so every command would be refused.
           sudo mkdir -p /etc/claude-code
@@ -221,7 +222,8 @@ jobs:
               "network": {
                 "allowManagedDomainsOnly": true,
                 "allowedDomains": ["github.com", "api.github.com", "codeload.github.com",
-                  "objects.githubusercontent.com", "release-assets.githubusercontent.com", "registry.npmjs.org"],
+                  "objects.githubusercontent.com", "release-assets.githubusercontent.com", "registry.npmjs.org",
+                  "gitlab.com", "gitlab.onelab.info"],
                 "allowAllUnixSockets": true
               },
               "credentials": {
