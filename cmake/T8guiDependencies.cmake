@@ -90,6 +90,8 @@ string (STRIP "${T8GUI_T8CODE_GIT_TAG}" T8GUI_T8CODE_GIT_TAG)
 set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/t8code-version.txt")
 option (T8GUI_T8CODE_ENABLE_VTK "Build the fetched t8code with VTK (enables the VTK reader)" OFF)
 option (T8GUI_T8CODE_ENABLE_OCC "Build the fetched t8code with OpenCASCADE (enables CAD geometry)" OFF)
+option (T8GUI_T8CODE_ENABLE_EIGEN "Build the fetched t8code with Eigen (enables the RBF mesh deformation; needs OCC)" OFF)
+option (T8GUI_T8CODE_ENABLE_GMSH "Build the fetched t8code with Gmsh (enables the DGM mesh deformation; needs OCC)" OFF)
 
 # License files of the C++ libraries that are fetched and linked into the binaries, as "name=path". The web
 # interface build collects them into the licenses.txt of the UI (frontend/CMakeLists.txt). An installed t8code
@@ -142,6 +144,8 @@ if (T8GUI_BUILD_WORKER)
     set (T8CODE_ENABLE_MPI ON CACHE BOOL "" FORCE)
     set (T8CODE_ENABLE_VTK ${T8GUI_T8CODE_ENABLE_VTK} CACHE BOOL "" FORCE)
     set (T8CODE_ENABLE_OCC ${T8GUI_T8CODE_ENABLE_OCC} CACHE BOOL "" FORCE)
+    set (T8CODE_ENABLE_EIGEN ${T8GUI_T8CODE_ENABLE_EIGEN} CACHE BOOL "" FORCE)
+    set (T8CODE_ENABLE_GMSH ${T8GUI_T8CODE_ENABLE_GMSH} CACHE BOOL "" FORCE)
     # Link t8code, libsc and p4est statically into the worker: one self-contained binary, no rpath issues.
     set (T8CODE_BUILD_AS_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
     set (BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -163,8 +167,9 @@ if (T8GUI_BUILD_WORKER)
     FetchContent_MakeAvailable (t8code)
     list (APPEND T8GUI_LICENSE_FILES "t8code=${t8code_SOURCE_DIR}/COPYING" "libsc=${FETCHCONTENT_BASE_DIR}/sc-src/COPYING"
           "p4est=${FETCHCONTENT_BASE_DIR}/p4est-src/COPYING")
-    # t8code fetches libsc, p4est and googletest shallow at pinned commits. A shallow clone of a commit only works
-    # while the commit is a branch tip, so declare them non-shallow first; the first declaration wins.
+    # t8code fetches its libraries shallow. A shallow clone of a commit only works while the commit is a branch tip,
+    # so declare the ones pinned to a commit non-shallow first (the first declaration wins). Tags (Eigen, Gmsh) stay
+    # shallow: their full history is large.
     file (READ "${t8code_SOURCE_DIR}/cmake/thirdparty.json" t8gui_thirdparty_json)
     string (JSON t8gui_thirdparty_count LENGTH "${t8gui_thirdparty_json}" thirdparty)
     math (EXPR t8gui_thirdparty_last "${t8gui_thirdparty_count} - 1")
@@ -172,7 +177,12 @@ if (T8GUI_BUILD_WORKER)
       string (JSON dep_name GET "${t8gui_thirdparty_json}" thirdparty ${index} name)
       string (JSON dep_url GET "${t8gui_thirdparty_json}" thirdparty ${index} source url)
       string (JSON dep_ref GET "${t8gui_thirdparty_json}" thirdparty ${index} source ref)
-      FetchContent_Declare (${dep_name} GIT_REPOSITORY ${dep_url} GIT_TAG ${dep_ref} GIT_SHALLOW FALSE)
+      if (dep_ref MATCHES "^[0-9a-f]+$")
+        set (dep_shallow FALSE)
+      else ()
+        set (dep_shallow TRUE)
+      endif ()
+      FetchContent_Declare (${dep_name} GIT_REPOSITORY ${dep_url} GIT_TAG ${dep_ref} GIT_SHALLOW ${dep_shallow})
     endforeach ()
     if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
       add_subdirectory (${t8code_SOURCE_DIR} ${t8code_BINARY_DIR} EXCLUDE_FROM_ALL SYSTEM)
