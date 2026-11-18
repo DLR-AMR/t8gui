@@ -101,6 +101,14 @@ t8gui_have_vtk ();
 bool
 t8gui_have_occ ();
 
+/** Whether the linked t8code was built with Eigen (RBF mesh deformation). */
+bool
+t8gui_have_eigen ();
+
+/** Whether the linked t8code was built with Gmsh (Delaunay graph mapping mesh deformation). */
+bool
+t8gui_have_gmsh ();
+
 /** Read a VTK file (.vtu, .vtp, .pvtu, .pvtp) if t8code was built with VTK. Collective. */
 t8_cmesh_t
 t8gui_vtk_read (const t8gui_worker &worker, const std::string &path);

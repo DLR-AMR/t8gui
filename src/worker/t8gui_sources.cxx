@@ -688,6 +688,26 @@ t8gui_have_occ ()
 #endif
 }
 
+bool
+t8gui_have_eigen ()
+{
+#if T8_ENABLE_EIGEN
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool
+t8gui_have_gmsh ()
+{
+#if T8_ENABLE_GMSH
+  return true;
+#else
+  return false;
+#endif
+}
+
 t8_cmesh_t
 t8gui_vtk_read ([[maybe_unused]] const t8gui_worker &worker, [[maybe_unused]] const std::string &path)
 {

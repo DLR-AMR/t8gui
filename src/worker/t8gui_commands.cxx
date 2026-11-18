@@ -37,6 +37,14 @@
 #include <Standard_Version.hxx>
 #endif
 
+/* The version of a library that t8code links privately: its headers are not available here. */
+#ifndef T8GUI_EIGEN_VERSION
+#define T8GUI_EIGEN_VERSION "installed with t8code"
+#endif
+#ifndef T8GUI_GMSH_VERSION
+#define T8GUI_GMSH_VERSION "installed with t8code"
+#endif
+
 #include <algorithm>
 #include <cstdio>
 #include <list>
@@ -103,6 +111,13 @@ linked_libraries ()
 #if T8_ENABLE_OCC
   libraries.push_back (
     { { "name", "OpenCASCADE" }, { "version", OCC_VERSION_STRING }, { "url", "https://dev.opencascade.org" } });
+#endif
+#if T8_ENABLE_EIGEN
+  libraries.push_back (
+    { { "name", "Eigen" }, { "version", T8GUI_EIGEN_VERSION }, { "url", "https://libeigen.gitlab.io" } });
+#endif
+#if T8_ENABLE_GMSH
+  libraries.push_back ({ { "name", "Gmsh" }, { "version", T8GUI_GMSH_VERSION }, { "url", "https://gmsh.info" } });
 #endif
   return libraries;
 }
@@ -187,6 +202,8 @@ hello (t8gui_worker &worker)
            { "capabilities",
              { { "vtk", t8gui_have_vtk () },
                { "occ", t8gui_have_occ () },
+               { "eigen", t8gui_have_eigen () },
+               { "gmsh", t8gui_have_gmsh () },
                { "subelements", true },
                /* Only rank 0 replies; the other ranks need not start Python. */
                { "python", worker.rank == 0 ? t8gui_python_info (worker.python) : t8gui_json () } } },

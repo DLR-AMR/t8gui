@@ -55,6 +55,8 @@ export interface SessionStatus {
 export interface Capabilities {
   vtk: boolean;
   occ: boolean;
+  eigen: boolean;
+  gmsh: boolean;
   subelements: boolean;
   /** The interpreter for element data from Python functions, or why there is none. */
   python?: { path?: string; version?: string; error?: string };

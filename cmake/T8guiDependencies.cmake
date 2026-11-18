@@ -150,6 +150,7 @@ if (T8GUI_BUILD_WORKER)
     set (T8CODE_BUILD_AS_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
     set (BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     # t8code always fetches googletest; keep it out of our install tree.
+    set (DISABLE_GMSH_TESTS ON CACHE BOOL "" FORCE) # Gmsh would add about 300 tests to our ctest run.
     set (INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     set (BUILD_GMOCK OFF CACHE BOOL "" FORCE)
     # Download t8code without adding it yet (SOURCE_SUBDIR has no CMakeLists.txt). A release tag is cloned shallow;
@@ -167,6 +168,15 @@ if (T8GUI_BUILD_WORKER)
     FetchContent_MakeAvailable (t8code)
     list (APPEND T8GUI_LICENSE_FILES "t8code=${t8code_SOURCE_DIR}/COPYING" "libsc=${FETCHCONTENT_BASE_DIR}/sc-src/COPYING"
           "p4est=${FETCHCONTENT_BASE_DIR}/p4est-src/COPYING")
+    if (T8GUI_T8CODE_ENABLE_EIGEN)
+      # Eigen is MPL-2.0 and always contains one Apache-2.0 header (BFloat16.h), so a binary built with it can only be
+      # passed on under GPL-3.
+      list (APPEND T8GUI_LICENSE_FILES "Eigen=${FETCHCONTENT_BASE_DIR}/eigen-src/COPYING.MPL2"
+            "Eigen (BFloat16.h)=${FETCHCONTENT_BASE_DIR}/eigen-src/COPYING.APACHE")
+    endif ()
+    if (T8GUI_T8CODE_ENABLE_GMSH)
+      list (APPEND T8GUI_LICENSE_FILES "Gmsh=${FETCHCONTENT_BASE_DIR}/gmsh-src/LICENSE.txt")
+    endif ()
     # t8code fetches its libraries shallow. A shallow clone of a commit only works while the commit is a branch tip,
     # so declare the ones pinned to a commit non-shallow first (the first declaration wins). Tags (Eigen, Gmsh) stay
     # shallow: their full history is large.
@@ -177,6 +187,13 @@ if (T8GUI_BUILD_WORKER)
       string (JSON dep_name GET "${t8gui_thirdparty_json}" thirdparty ${index} name)
       string (JSON dep_url GET "${t8gui_thirdparty_json}" thirdparty ${index} source url)
       string (JSON dep_ref GET "${t8gui_thirdparty_json}" thirdparty ${index} source ref)
+      # The versions of the libraries that t8code hides from its users (the worker reports them).
+      if (dep_name STREQUAL "EIGEN")
+        set (T8GUI_EIGEN_VERSION "${dep_ref}")
+      elseif (dep_name STREQUAL "GMSH")
+        string (REGEX REPLACE "^gmsh_" "" T8GUI_GMSH_VERSION "${dep_ref}")
+        string (REPLACE "_" "." T8GUI_GMSH_VERSION "${T8GUI_GMSH_VERSION}")
+      endif ()
       if (dep_ref MATCHES "^[0-9a-f]+$")
         set (dep_shallow FALSE)
       else ()
@@ -184,11 +201,16 @@ if (T8GUI_BUILD_WORKER)
       endif ()
       FetchContent_Declare (${dep_name} GIT_REPOSITORY ${dep_url} GIT_TAG ${dep_ref} GIT_SHALLOW ${dep_shallow})
     endforeach ()
+    # t8code exports T8 for installation. With a fetched Eigen or Gmsh that export fails to generate ("requires target
+    # eigen that is not in any export set"), because they are not part of it. t8gui installs none of t8code's targets
+    # (it links them statically), so skip the install rules of everything that t8code adds.
+    set (CMAKE_SKIP_INSTALL_RULES ON)
     if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
       add_subdirectory (${t8code_SOURCE_DIR} ${t8code_BINARY_DIR} EXCLUDE_FROM_ALL SYSTEM)
     else ()
       add_subdirectory (${t8code_SOURCE_DIR} ${t8code_BINARY_DIR} EXCLUDE_FROM_ALL)
     endif ()
+    set (CMAKE_SKIP_INSTALL_RULES OFF)
     # t8code is usually compiled with mpicxx. With a plain C++ compiler its sources would pull in the deprecated
     # MPI C++ bindings via mpi.h and then require libmpi_cxx; skip them, t8code only uses the C API.
     target_compile_definitions (T8 PRIVATE OMPI_SKIP_MPICXX=1 MPICH_SKIP_MPICXX=1)

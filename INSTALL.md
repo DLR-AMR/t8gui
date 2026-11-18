@@ -88,6 +88,7 @@ cd frontend && npx playwright install --with-deps chromium
 
 Two optional libraries add features to t8code:
 - **OpenCASCADE:** curved geometry from CAD files (see the README).
+- **Eigen and Gmsh:** the mesh deformation methods of t8code (RBF with Eigen, Delaunay graph mapping with Gmsh). Both need OpenCASCADE.
 - **VTK:** reading `.vtu`, `.vtp`, `.pvtu` and `.pvtp` files.
 
 **OpenCASCADE.** Ubuntu's packages work (tested on 22.04):
@@ -97,6 +98,16 @@ sudo apt install libocct-foundation-dev libocct-modeling-data-dev libocct-modeli
 cmake -S . -B build -G Ninja -DT8GUI_T8CODE_ENABLE_OCC=ON
 cmake --build build
 ```
+
+**Eigen and Gmsh.** t8code downloads Eigen 5.0.1 and Gmsh 4.15.2 itself (shallow clones from `gitlab.com` and `gitlab.onelab.info`), so you install nothing. Ubuntu's Gmsh is too old, so don't use a system package.
+
+```sh
+cmake -S . -B build -G Ninja -DT8GUI_T8CODE_ENABLE_OCC=ON -DT8GUI_T8CODE_ENABLE_EIGEN=ON -DT8GUI_T8CODE_ENABLE_GMSH=ON
+cmake --build build
+```
+
+- t8code builds Gmsh as a shared library. `cmake --install` puts it into `<prefix>/lib` and the installed `t8gui-worker` finds it there.
+- Eigen contains one Apache-2.0 header (`BFloat16.h`), so a binary built with Eigen can only be passed on under GPL-3.
 
 **VTK.** Don't use Ubuntu's `libvtk9-dev`: it cannot read most VTK files. A security update of the XML library expat changed how expat stops before the data block of a VTK file, which Ubuntu's VTK 9.1 does not expect, so it finds no cells.
 
