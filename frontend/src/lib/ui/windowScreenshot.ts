@@ -1,6 +1,6 @@
-// A screenshot of the whole window for problem reports: the 3D view with everything around it (the pipeline, the
-// display settings with the color range, the legend, the selection, the status bar), but without dialogs and
-// notices, which lie outside `.app`. The browser draws a copy of the page as an SVG foreignObject; the copy carries
+// A screenshot of the window, or of a part of it: the 3D view with the legend and everything else drawn over it, and
+// for the whole window also what is around it (the pipeline, the display settings with the color range, the
+// selection, the status bar), but without dialogs and notices, which lie outside `.app`. The browser draws a copy of the page as an SVG foreignObject; the copy carries
 // the computed style of every element, since the stylesheets do not come along, and the 3D view as an image.
 
 /** The styles the browser gives an element without any stylesheet, by tag; measured in an empty frame. */
@@ -127,10 +127,10 @@ function dataUrl(blob: Blob): Promise<string> {
   });
 }
 
-/** The window as a PNG. \a view is the picture of the 3D view (a WebGL canvas can only be read right after it was
- * drawn); it is also the result if the window can not be drawn. */
-export async function windowScreenshot(view: Blob | null): Promise<Blob | null> {
-  const root = document.querySelector<HTMLElement>('.app');
+/** The element matching \a selector (the whole window by default) as a PNG. \a view is the picture of the 3D view
+ * (a WebGL canvas can only be read right after it was drawn); it is also the result if the page can not be drawn. */
+export async function windowScreenshot(view: Blob | null, selector = '.app'): Promise<Blob | null> {
+  const root = document.querySelector<HTMLElement>(selector);
   if (!root) return view;
   const defaults = new DefaultStyles();
   try {
