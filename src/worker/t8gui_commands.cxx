@@ -360,16 +360,13 @@ t8gui_command_prepare (t8gui_worker &worker, t8gui_json &request, t8gui_json &re
     return take_cmesh_options () ? true : fail (error);
   }
   if (cmd == "cmesh.openfoam") {
-    if (args.contains ("options")) {
-      return fail ("t8code's OpenFOAM reader sets up the cmesh itself, so it takes no cmesh options");
-    }
     const std::string path = args.value ("path", "");
     /* t8code's OpenFOAM reader aborts (SC_CHECK_ABORTF in its constructor) if the .foam file does not exist. Missing
      * or unreadable mesh files are left to the reader, which reports them itself. */
     if (access (path.c_str (), F_OK) != 0) {
       return fail ("the .foam file " + path + " does not exist");
     }
-    return true;
+    return take_cmesh_options () ? true : fail (error);
   }
   if (cmd == "cmesh.p4est") {
     const std::string name = args.value ("connectivity", "");
@@ -592,7 +589,7 @@ t8gui_command_execute (t8gui_worker &worker, const t8gui_json &request, t8gui_js
     }
     else if (cmd == "cmesh.openfoam") {
       const std::string path = args.at ("path").get<std::string> ();
-      cmesh = t8gui_openfoam_read (path, worker.comm);
+      cmesh = t8gui_openfoam_read (path, args.at ("options"), worker.comm);
       name = basename_of (path);
       error = "t8code could not read the OpenFOAM case " + name + " (see the log for t8code's error)";
     }

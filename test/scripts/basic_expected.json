@@ -1,5 +1,5 @@
 {
-  "1": { "hello": { "num_examples": 33, "num_cmesh_options": 1, "num_element_data": 9 } },
+  "1": { "hello": { "num_examples": 33, "num_cmesh_options": 2, "num_element_data": 9 } },
   "2": { "num_elements": 1 },
   "3": { "num_elements": 64, "levels": [0, 0, 64] },
   "4": { "num_cells": 64, "num_points": 125 },
@@ -39,12 +39,12 @@
   "39": { "num_elements": 574, "levels": [180, 28, 70, 296] },
   "40": { "num_elements": 688, "levels": [164, 70, 158, 296] },
   "41": { "num_cells": 688, "num_points": 576 },
-  "42": { "num_elements": 1, "options": { "negative_volume_check": true } },
-  "43": { "num_elements": 196, "options": { "negative_volume_check": false } },
-  "44": { "num_elements": 1, "options": { "negative_volume_check": false } },
+  "42": { "num_elements": 1, "options": { "negative_volume_check": true, "tree_reordering": false } },
+  "43": { "num_elements": 196, "options": { "negative_volume_check": false, "tree_reordering": false } },
+  "44": { "num_elements": 1, "options": { "negative_volume_check": false, "tree_reordering": false } },
   "45": { "error": "unknown cmesh option 'check_everything'" },
   "46": { "error": "cmesh option 'negative_volume_check' must be true or false" },
-  "47": { "error": "takes no cmesh options" },
+  "47": { "error": "unknown cmesh option 'check_everything'" },
   "48": { "num_elements": 196 },
   "49": { "num_cells": 196 },
   "50": { "num_elements": 784, "levels": [0, 784] },
@@ -75,5 +75,7 @@
   "75": {"element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]], "g": [[0.10539922456186433, 0.7788007830714049]], "v": [[-1.7190287811611404, 1.7190287811611404], [-1.7190287811611404, 1.7190287811611404]]}},
   "77": {"num_elements": 2},
   "78": {"error": "Vortex needs a forest of dimension 2 or more"},
-  "79": {"element_data": {"v": [[-0.25, 0.25]]}}
+  "79": {"element_data": {"v": [[-0.25, 0.25]]}},
+  "80": {"num_elements": 6},
+  "81": {"num_elements": 6}
 }
