@@ -466,9 +466,9 @@ class AppState {
     if (((this.displays[id]?.process ?? null) !== process || this.curved(id) !== curved) && this.object(id)) void this.loadMesh(id);
   }
 
-  /** Whether the elements of an object are drawn curved: if chosen and its geometry is not linear. */
+  /** Whether the elements of an object are drawn curved: if chosen. */
   curved(id: number): boolean {
-    return !!this.displays[id]?.curved && !!this.object(id)?.info.curved_geometry;
+    return !!this.displays[id]?.curved;
   }
 
   /** Draw the elements of an object curved or straight. The curved mesh has the middles of the edges, so it is loaded

@@ -97,12 +97,11 @@
   </label>
   <label class="field">
     <span>Curved</span>
-    {#if object.info.curved_geometry}
-      <span><input type="checkbox" checked={!!display.curved} onchange={(e) => app.setCurved(object.id, e.currentTarget.checked)} /> quadratic elements</span>
-    {:else}
-      <span class="muted"><input type="checkbox" disabled /> the geometry is linear</span>
-    {/if}
+    <span><input type="checkbox" checked={!!display.curved} onchange={(e) => app.setCurved(object.id, e.currentTarget.checked)} /> quadratic elements</span>
   </label>
+  {#if display.curved && !object.info.curved_geometry}
+    <p class="muted note">The geometry is linear, so the elements stay straight.</p>
+  {/if}
   {#if display.representation === 'points'}
     <label class="field">
       <span>Point size</span>
