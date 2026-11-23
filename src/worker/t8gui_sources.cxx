@@ -515,7 +515,7 @@ t8gui_cmesh_option_catalog ()
       { "type", "bool" },    { "default", spec.default_value }, { "effective", !spec.debug_only || t8gui_t8code_debug }
     };
     if (spec.debug_only && !t8gui_t8code_debug) {
-      option["note"] = "Only a debug build of t8code applies this option.";
+      option["note"] = "This check is only in effect in a debug build of t8code.";
     }
     catalog.push_back (option);
   }

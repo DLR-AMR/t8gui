@@ -14,7 +14,7 @@
     <label class="option">
       <input
         type="checkbox"
-        checked={unavailable ? option.default : (values[option.name] ?? option.default)}
+        checked={!option.effective ? false : unavailable ? option.default : (values[option.name] ?? option.default)}
         disabled={!!unavailable || !option.effective}
         onchange={(e) => (values[option.name] = e.currentTarget.checked)}
       />
