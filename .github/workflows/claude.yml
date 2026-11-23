@@ -155,8 +155,10 @@ jobs:
           TOKEN: ${{ github.token }}
         run: git remote set-url origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
-      # As in the ubuntu-openmpi job of ci.yml, plus clang-format 17, OpenCASCADE (INSTALL.md), the browser for
-      # screenshots, and bubblewrap and socat for the sandbox around Claude's commands.
+      # Open MPI, clang-format 17, OpenCASCADE (INSTALL.md), the browser for screenshots, and bubblewrap and socat for
+      # the sandbox around Claude's commands. Node.js, npm, CMake and Ninja come with the runner image (in
+      # /usr/local/bin, ahead of apt's in PATH); Ubuntu's npm alone would add some 350 packages, which a slow mirror
+      # stretched to 20 minutes.
       # Nothing from the checkout runs here: code that runs before Claude could reach the subscription token through
       # GITHUB_ENV or GITHUB_PATH, and main is not protected. The CMake build runs `npm ci` later, in Claude's sandbox.
       - name: Install dependencies
@@ -164,9 +166,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap clang-format-17 cmake libocct-foundation-dev \
-            libocct-modeling-algorithms-dev libocct-modeling-data-dev libopenmpi-dev ninja-build nodejs npm \
-            openmpi-bin socat zlib1g-dev
+          sudo apt-get install -y --no-install-recommends bubblewrap clang-format-17 libocct-foundation-dev \
+            libocct-modeling-algorithms-dev libocct-modeling-data-dev libopenmpi-dev openmpi-bin socat zlib1g-dev
           # Ubuntu 24.04's OpenCASCADE 7.6.3 package lacks NCollection_AliasedArray.hxx, which its own
           # Poly_ArrayOfNodes.hxx includes. The header-only template comes from the same version (tag V7_6_3).
           header=/usr/include/opencascade/NCollection_AliasedArray.hxx
