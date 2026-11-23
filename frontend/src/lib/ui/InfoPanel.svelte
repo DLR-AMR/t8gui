@@ -116,7 +116,7 @@
 {/if}
 {#if object.kind === 'cmesh' && info.tree_reindex_map}
   <h4>Tree reordering</h4>
-  <div class="reindex num mono" role="region" aria-label="Old and new tree IDs" tabindex="0">
+  <div class="reindex num mono">
     <span class="muted">Old</span><span class="muted">New</span>
     {#each info.tree_reindex_map as newId, oldId (oldId)}
       <span>{oldId}</span><span>{newId}</span>
