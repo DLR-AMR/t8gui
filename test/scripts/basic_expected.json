@@ -44,7 +44,7 @@
   "44": { "num_elements": 1, "options": { "negative_volume_check": false, "tree_reordering": false } },
   "45": { "error": "unknown cmesh option 'check_everything'" },
   "46": { "error": "cmesh option 'negative_volume_check' must be true or false" },
-  "47": { "error": "takes no cmesh options" },
+  "47": { "error": "unknown cmesh option 'check_everything'" },
   "48": { "num_elements": 196 },
   "49": { "num_cells": 196 },
   "50": { "num_elements": 784, "levels": [0, 784] },

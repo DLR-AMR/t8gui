@@ -45,7 +45,7 @@
   { "id": 44, "cmd": "cmesh.p4est", "args": { "connectivity": "unit", "dim": 2, "options": { "negative_volume_check": false } } },
   { "id": 45, "cmd": "cmesh.example", "args": { "example": "hypercube", "options": { "check_everything": true } } },
   { "id": 46, "cmd": "cmesh.example", "args": { "example": "hypercube", "options": { "negative_volume_check": 0 } } },
-  { "id": 47, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/case.foam", "options": {} } },
+  { "id": 47, "cmd": "cmesh.openfoam", "args": { "path": "@DATA@/openfoam_cube/case.foam", "options": { "check_everything": true } } },
   { "id": 48, "cmd": "cmesh.partition", "args": { "cmesh": 9, "mode": "uniform", "level": 1 } },
   { "id": 49, "cmd": "object.mesh", "args": { "id": 26 } },
   { "id": 50, "cmd": "forest.uniform", "args": { "cmesh": 26, "level": 1 } },

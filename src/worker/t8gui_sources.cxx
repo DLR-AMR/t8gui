@@ -637,11 +637,12 @@ t8gui_msh_read (const std::string &path, int dim, bool use_cad, const t8gui_json
 }
 
 t8_cmesh_t
-t8gui_openfoam_read (const std::string &path, sc_MPI_Comm comm)
+t8gui_openfoam_read (const std::string &path, const t8gui_json &options, sc_MPI_Comm comm)
 {
   /* Every rank reads the whole case and builds the same replicated cmesh. */
   t8_cmesh_t cmesh;
   t8_cmesh_init (&cmesh);
+  t8gui_cmesh_options_apply (cmesh, options);
   t8_openfoam_reader reader (&cmesh, path, comm);
   reader.read ();
   return cmesh;

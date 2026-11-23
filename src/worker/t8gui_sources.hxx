@@ -24,9 +24,9 @@
  * defaults and rejects anything that would make t8code abort or misbehave) and a construction function that
  * runs collectively on all ranks.
  *
- * The sources that initialize the cmesh in t8gui (examples, Gmsh files, p4est connectivities) also take cmesh
- * options, which are set before t8code fills and commits the cmesh. t8code's OpenFOAM and VTK readers initialize
- * the cmesh themselves, so they take none.
+ * The sources that initialize the cmesh in t8gui (examples, Gmsh files, OpenFOAM cases, p4est connectivities) also
+ * take cmesh options, which are set before t8code fills and commits the cmesh. t8code's VTK reader initializes
+ * the cmesh itself, so it takes none.
  */
 
 #pragma once
@@ -82,7 +82,7 @@ t8gui_msh_read (const std::string &path, int dim, bool use_cad, const t8gui_json
 /** Read the mesh of an OpenFOAM case (constant/polyMesh next to the .foam file \a path). Every rank reads the files.
  * \return the replicated cmesh or nullptr. Collective. */
 t8_cmesh_t
-t8gui_openfoam_read (const std::string &path, sc_MPI_Comm comm);
+t8gui_openfoam_read (const std::string &path, const t8gui_json &options, sc_MPI_Comm comm);
 
 /** Validate a p4est/p8est connectivity name. Non-collective. */
 bool

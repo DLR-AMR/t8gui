@@ -138,7 +138,7 @@
     let result: unknown = null;
     if (sniff.format === 'msh') result = await app.run('cmesh.msh', { path: selected, dim, use_cad: useCad && !mshCadProblem, options: $state.snapshot(cmeshOptions) });
     else if (sniff.format === 'vtk') result = await app.run('cmesh.vtk', { path: selected });
-    else if (sniff.format === 'openfoam') result = await app.run('cmesh.openfoam', { path: selected });
+    else if (sniff.format === 'openfoam') result = await app.run('cmesh.openfoam', { path: selected, options: $state.snapshot(cmeshOptions) });
     opening = false;
     if (result) app.dialog = null;
   }
@@ -291,7 +291,7 @@
             {/if}
           </dl>
           <p class="muted note">Opening hands the case to t8code’s OpenFOAM reader, which reads constant/polyMesh next to this file.</p>
-          <CmeshOptions bind:values={cmeshOptions} unavailable="t8code’s OpenFOAM reader sets up the cmesh itself, so these options cannot be set for it." />
+          <CmeshOptions bind:values={cmeshOptions} />
         {:else}
           <p class="muted">Unsupported file type.</p>
         {/if}
