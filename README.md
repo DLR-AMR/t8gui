@@ -24,7 +24,7 @@ __DISLAIMER:__ This repo is 100% vibe coded and therefore does not comply with o
   - The p4est/p8est built-in connectivities.
   - VTK files, if t8code was built with VTK.
   - OpenFOAM cases, opened through the `.foam` file in the case directory and read from `constant/polyMesh` by t8code's OpenFOAM reader.
-  - Cmesh options for examples, Gmsh files and p4est connectivities, such as turning off the negative volume check of a debug build of t8code. t8code's OpenFOAM and VTK readers set up the cmesh themselves and take none.
+  - Cmesh options for examples, Gmsh files and p4est connectivities, such as turning off the negative volume check of a debug build of t8code, or reordering the coarse trees along the space-filling curve (the info panel lists the old and new tree IDs). t8code's OpenFOAM and VTK readers set up the cmesh themselves and take none.
   - Repartition of a cmesh: evenly by t8code, or with the first tree of each process chosen by hand. Ranges chosen by hand fit only the number of processes they were made for, so a replay on another number stops there.
 - **Forests:**
   - Uniform refinement with the default, standalone or subelement scheme.

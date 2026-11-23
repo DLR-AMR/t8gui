@@ -204,7 +204,7 @@ def main():
 
         _, sources = client.json("GET", "/api/sources")
         check(len(sources["result"]["examples"]) == 33, "example catalog is available")
-        check([o["name"] for o in sources["result"]["cmesh_options"]] == ["negative_volume_check"],
+        check([o["name"] for o in sources["result"]["cmesh_options"]] == ["negative_volume_check", "tree_reordering"],
               "cmesh options are available")
 
         cmesh = client.command("cmesh.example", example="hypercube", params={"eclass": "quad"},

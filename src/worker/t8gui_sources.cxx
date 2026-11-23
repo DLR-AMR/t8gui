@@ -501,6 +501,16 @@ const cmesh_option_spec cmesh_options[] = {
         t8_cmesh_disable_negative_volume_check (cmesh);
       }
     } },
+  { "tree_reordering", "Reorder trees along the space-filling curve",
+    "When it commits the cmesh, t8code renumbers the coarse trees by locality. The info panel lists the old and new "
+    "tree "
+    "IDs.",
+    false, false,
+    [] (t8_cmesh_t cmesh, bool value) {
+      if (value) {
+        t8_cmesh_enable_tree_reordering (cmesh, 1);
+      }
+    } },
 };
 
 }  // namespace
