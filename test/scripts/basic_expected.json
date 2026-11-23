@@ -75,5 +75,7 @@
   "75": {"element_data": {"py": [[0.125, 0.875], [0.125, 0.875], [2, 2]], "g": [[0.10539922456186433, 0.7788007830714049]], "v": [[-1.7190287811611404, 1.7190287811611404], [-1.7190287811611404, 1.7190287811611404]]}},
   "77": {"num_elements": 2},
   "78": {"error": "Vortex needs a forest of dimension 2 or more"},
-  "79": {"element_data": {"v": [[-0.25, 0.25]]}}
+  "79": {"element_data": {"v": [[-0.25, 0.25]]}},
+  "80": {"num_elements": 6, "tree_reindex_map_size": 6},
+  "81": {"num_elements": 6, "tree_reindex_map_size": 0}
 }

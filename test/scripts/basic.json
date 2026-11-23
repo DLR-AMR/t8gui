@@ -77,5 +77,7 @@
   {"id": 76, "cmd": "cmesh.example", "args": {"example": "hypercube", "params": {"eclass": "line"}}},
   {"id": 77, "cmd": "forest.uniform", "args": {"cmesh": 34, "level": 1}},
   {"id": 78, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "vortex", "params": {}}},
-  {"id": 79, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "source", "params": {}}}
+  {"id": 79, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "source", "params": {}}},
+  {"id": 80, "cmd": "cmesh.p4est", "args": {"connectivity": "brick23", "dim": 2, "options": {"tree_reordering": true}}},
+  {"id": 81, "cmd": "cmesh.p4est", "args": {"connectivity": "brick23", "dim": 2}}
 ]

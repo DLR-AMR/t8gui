@@ -71,6 +71,8 @@ export interface CmeshInfo {
   max_level: number;
   /** A tree has a geometry that is not linear, so its elements can be drawn curved. */
   curved_geometry: boolean;
+  /** New tree ID of every original tree, if the cmesh was committed with tree reordering. */
+  tree_reindex_map?: number[];
 }
 
 export interface ForestInfo {
