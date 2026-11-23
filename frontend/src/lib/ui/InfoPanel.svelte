@@ -114,15 +114,6 @@
     <p class="muted empty">None yet. Values on the elements, which follow them when the forest is adapted or partitioned.</p>
   {/each}
 {/if}
-{#if object.kind === 'cmesh' && info.tree_reindex_map}
-  <h4>Tree reordering</h4>
-  <div class="reindex num mono">
-    <span class="muted">Old</span><span class="muted">New</span>
-    {#each info.tree_reindex_map as newId, oldId (oldId)}
-      <span>{oldId}</span><span>{newId}</span>
-    {/each}
-  </div>
-{/if}
 {#if object.kind === 'forest' && levels.length > 0}{@render bars('Elements per level', levels)}{/if}
 {#if shapes.length > 0}{@render bars(object.kind === 'forest' ? 'Elements per shape' : 'Trees per class', shapes)}{/if}
 {#if ranks.length > 1}
@@ -169,14 +160,6 @@
   }
   .empty {
     margin: 0 0 4px;
-    font-size: var(--fs-sm);
-  }
-  .reindex {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 10px;
-    max-height: 160px;
-    overflow-y: auto;
     font-size: var(--fs-sm);
   }
   .bars {

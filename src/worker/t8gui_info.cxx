@@ -117,20 +117,14 @@ t8gui_cmesh_info (t8gui_worker &worker, t8_cmesh_t cmesh)
   for (const long long c : classes) {
     tree_classes.push_back (c);
   }
-  /* Only a cmesh committed with tree reordering has the map; every rank holds all of it. */
-  const t8_gloidx_t *reindex_map = t8_cmesh_get_tree_reindex_map (cmesh);
-  t8gui_json info = { { "dim", t8_cmesh_get_dimension (cmesh) },
-                      { "num_trees", static_cast<long long> (t8_cmesh_get_num_trees (cmesh)) },
-                      { "num_elements", static_cast<long long> (t8_cmesh_get_num_trees (cmesh)) },
-                      { "partitioned", t8_cmesh_is_partitioned (cmesh) != 0 },
-                      { "tree_classes", tree_classes },
-                      { "trees_per_rank", t8gui_cmesh_trees_per_rank (worker, cmesh) },
-                      { "curved_geometry", has_curved_geometry (worker, cmesh) },
-                      { "max_level", 0 } };
-  if (reindex_map != nullptr) {
-    info["tree_reindex_map"] = std::vector<long long> (reindex_map, reindex_map + t8_cmesh_get_num_trees (cmesh));
-  }
-  return info;
+  return { { "dim", t8_cmesh_get_dimension (cmesh) },
+           { "num_trees", static_cast<long long> (t8_cmesh_get_num_trees (cmesh)) },
+           { "num_elements", static_cast<long long> (t8_cmesh_get_num_trees (cmesh)) },
+           { "partitioned", t8_cmesh_is_partitioned (cmesh) != 0 },
+           { "tree_classes", tree_classes },
+           { "trees_per_rank", t8gui_cmesh_trees_per_rank (worker, cmesh) },
+           { "curved_geometry", has_curved_geometry (worker, cmesh) },
+           { "max_level", 0 } };
 }
 
 t8gui_json

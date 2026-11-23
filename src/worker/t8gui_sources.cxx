@@ -502,13 +502,10 @@ const cmesh_option_spec cmesh_options[] = {
       }
     } },
   { "tree_reordering", "Reorder trees along the space-filling curve",
-    "When it commits the cmesh, t8code renumbers the coarse trees by locality. The info panel lists the old and new "
-    "tree "
-    "IDs.",
-    false, false,
+    "When it commits the cmesh, t8code renumbers the coarse trees by locality.", false, false,
     [] (t8_cmesh_t cmesh, bool value) {
       if (value) {
-        t8_cmesh_enable_tree_reordering (cmesh, 1);
+        t8_cmesh_enable_tree_reordering (cmesh);
       }
     } },
 };
@@ -643,8 +640,11 @@ t8_cmesh_t
 t8gui_openfoam_read (const std::string &path, sc_MPI_Comm comm)
 {
   /* Every rank reads the whole case and builds the same replicated cmesh. */
-  t8_openfoam_reader reader (path, comm);
-  return reader.read ();
+  t8_cmesh_t cmesh;
+  t8_cmesh_init (&cmesh);
+  t8_openfoam_reader reader (&cmesh, path, comm);
+  reader.read ();
+  return cmesh;
 }
 
 bool

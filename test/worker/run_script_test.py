@@ -76,10 +76,6 @@ def main():
         for key in ("num_elements", "levels", "conforming", "subelements"):
             if key in want:
                 check(rid, key, info.get(key), want[key])
-        if "tree_reindex_map_size" in want:
-            # The map is a permutation of the tree ids; only a cmesh committed with tree reordering has one.
-            tree_map = info.get("tree_reindex_map", [])
-            check(rid, "tree reindex map", sorted(tree_map), list(range(want["tree_reindex_map_size"])))
         if "element_data" in want:
             # {name: [[min, max] per component]}; the values are computed, so compare with a tolerance.
             actual = {field["name"]: field["range"] for field in info.get("element_data", [])}
