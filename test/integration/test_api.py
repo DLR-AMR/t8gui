@@ -310,7 +310,7 @@ def main():
         after = [o["info"]["num_elements"] for o in reply["result"]["objects"]]
         check(after == counts, "replay reproduces the pipeline on another number of processes")
         replayed = next(o for o in reply["result"]["objects"] if o["id"] == cmesh["id"])
-        check(replayed["source"]["args"]["options"] == {"negative_volume_check": False},
+        check(replayed["source"]["args"]["options"] == {"negative_volume_check": False, "tree_reordering": False},
               "replay keeps the cmesh options")
         check(data_array(client, forest["id"], "Gaussian")[1] == gaussian,
               "replay on another number of processes gives the same element data")
