@@ -302,6 +302,11 @@ def main():
               and client.request("GET", f"/api/objects/{cmesh['id']}/mesh?rank=0")[0] == 404,
               "only processes that exist and only forests have a view")
 
+        # The gradient criterion needs the neighbors' values from other processes; replay below compares the result.
+        by_gradient = client.command("forest.adapt", forest=forest["id"], criterion={
+            "type": "gradient", "field": "Gaussian", "threshold_coarsen": 0.15, "threshold_refine": 0.3})
+        check(by_gradient["info"]["num_elements"] == 100, "adapt by the gradient of element data")
+
         _, before = client.json("GET", "/api/objects")
         counts = [o["info"]["num_elements"] for o in before["result"]]
 
@@ -319,7 +324,7 @@ def main():
 
         # A rank crashes while the worker is idle: the job dies, the server notices, writes a crash report (libsc
         # prints a backtrace for SIGSEGV) and can restart and replay.
-        pipeline = ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh", "forest.add_data",
+        pipeline = ["cmesh.example", "forest.uniform", "forest.adapt", "cmesh.msh", "forest.add_data", "forest.adapt",
                     "forest.remove_data"]
         pids = reply["result"]["session"]["pids"]
         os.kill(pids[-1], signal.SIGSEGV)

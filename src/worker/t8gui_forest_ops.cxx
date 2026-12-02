@@ -35,7 +35,7 @@
 namespace
 {
 
-enum class criterion_type { selection, sphere, plane, level_below, random, all };
+enum class criterion_type { selection, sphere, plane, level_below, random, all, gradient };
 
 /** Everything the adapt callback needs. Lives on the stack of \ref t8gui_forest_adapt during commit. */
 struct adapt_data
@@ -55,6 +55,9 @@ struct adapt_data
   int max_level = 0;                 /**< Never refine beyond this level. */
   t8_gloidx_t first_gid = 0;         /**< First global leaf id of forest_from on this rank. */
   bool per_point = false;            /**< Evaluate one reference point per call (subelement scheme). */
+  std::vector<double> gradient;      /**< gradient: absolute gradient per local leaf of forest_from. */
+  double threshold_coarsen = 0;      /**< gradient: coarsen families whose members are all below this. */
+  double threshold_refine = 0;       /**< gradient: refine elements above this. */
 };
 
 uint64_t
@@ -199,6 +202,22 @@ adapt_callback (t8_forest_t forest, t8_forest_t forest_from, t8_locidx_t which_t
       return -1;
     }
     return 0;
+  case criterion_type::gradient: {
+    const size_t index
+      = static_cast<size_t> (t8_forest_get_tree_element_offset (forest_from, which_tree) + lelement_id);
+    if (data.gradient[index] > data.threshold_refine) {
+      return may_refine ? 1 : 0;
+    }
+    if (!is_family || level == 0) {
+      return 0;
+    }
+    for (int i = 0; i < num_elements; ++i) {
+      if (!(data.gradient[index + static_cast<size_t> (i)] < data.threshold_coarsen)) {
+        return 0;
+      }
+    }
+    return -1;
+  }
   }
   return 0;
 }
@@ -233,14 +252,17 @@ max_level_for (t8gui_worker &worker, t8gui_scheme_kind kind, const t8gui_json &t
 }
 
 /** Partition a forest so that families are not split between processes (required for deterministic
- * coarsening). Consumes nothing: takes its own reference of \a from. */
+ * coarsening), with a ghost layer if \a ghost. Consumes nothing: takes its own reference of \a from. */
 t8_forest_t
-partition_for_coarsening (t8_forest_t from)
+partition_for_coarsening (t8_forest_t from, bool ghost)
 {
   t8_forest_t forest;
   t8_forest_init (&forest);
   t8_forest_ref (from);
   t8_forest_set_partition (forest, from, 1);
+  if (ghost) {
+    t8_forest_set_ghost (forest, 1, T8_GHOST_FACES);
+  }
   t8_forest_commit (forest);
   return forest;
 }
@@ -412,6 +434,42 @@ t8gui_adapt_validate (t8gui_worker &worker, const t8gui_object &forest, t8gui_js
     normalized["action"] = action;
     coarsens = action == "coarsen";
   }
+  else if (type == "gradient") {
+    const std::string field = criterion.value ("field", "");
+    const auto found = std::find_if (forest.data.begin (), forest.data.end (),
+                                     [&field] (const t8gui_element_data &d) { return d.name == field; });
+    if (found == forest.data.end ()) {
+      error = "the forest has no element data named '" + field + "'";
+      return false;
+    }
+    const std::string value = criterion.value ("value", "component");
+    if (value != "component" && value != "magnitude") {
+      error = "gradient value must be component or magnitude";
+      return false;
+    }
+    const int component = criterion.value ("component", 0);
+    if (component < 0 || component >= found->components) {
+      error = "gradient component must be in [0, " + std::to_string (found->components) + ")";
+      return false;
+    }
+    const double threshold_coarsen = criterion.value ("threshold_coarsen", -1.0);
+    const double threshold_refine = criterion.value ("threshold_refine", -1.0);
+    if (!(threshold_coarsen >= 0 && std::isfinite (threshold_coarsen) && threshold_refine >= 0
+          && std::isfinite (threshold_refine))) {
+      error = "gradient needs thresholds of at least 0";
+      return false;
+    }
+    if (threshold_coarsen > threshold_refine) {
+      error = "the coarsen threshold must not be above the refine threshold";
+      return false;
+    }
+    normalized["field"] = field;
+    normalized["value"] = value;
+    normalized["component"] = component;
+    normalized["threshold_coarsen"] = threshold_coarsen;
+    normalized["threshold_refine"] = threshold_refine;
+    coarsens = true;
+  }
   else {
     error = "unknown criterion '" + type + "'";
     return false;
@@ -491,6 +549,11 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
     data.probability = criterion.at ("probability").get<double> ();
     data.seed = criterion.at ("seed").get<uint64_t> ();
   }
+  else if (type == "gradient") {
+    data.type = criterion_type::gradient;
+    data.threshold_coarsen = criterion.at ("threshold_coarsen").get<double> ();
+    data.threshold_refine = criterion.at ("threshold_refine").get<double> ();
+  }
   else {
     data.type = criterion_type::all;
     data.action = criterion.at ("action").get<std::string> () == "refine" ? 1 : -1;
@@ -499,7 +562,7 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   /* Coarsening needs complete families on one process, otherwise the result would depend on the number of
    * processes. Repartition first if the criterion may coarsen. */
   const bool may_coarsen
-    = data.action == -1
+    = data.action == -1 || data.type == criterion_type::gradient
       || ((data.type == criterion_type::sphere || data.type == criterion_type::plane) && data.coarsen_elsewhere);
   t8_forest_t source = from_object.forest;
   t8_forest_t discarded = nullptr;
@@ -516,13 +579,23 @@ t8gui_forest_adapt (t8gui_worker &worker, const t8gui_object &from_object, const
   element_data = from_object.data;
   t8_forest_t repartitioned = nullptr;
   if (may_coarsen && worker.size > 1) {
-    repartitioned = partition_for_coarsening (source);
+    /* The gradient needs the values of neighbors on other processes. */
+    repartitioned = partition_for_coarsening (source, data.type == criterion_type::gradient);
     if (carry) {
       element_data = t8gui_element_data_partition (source, repartitioned, element_data);
     }
     source = repartitioned;
   }
   data.first_gid = t8_forest_get_first_local_leaf_element_id (source);
+  if (data.type == criterion_type::gradient) {
+    /* t8gui_adapt_validate checked that the field exists. */
+    const std::string field = criterion.at ("field").get<std::string> ();
+    const auto found = std::find_if (element_data.begin (), element_data.end (),
+                                     [&field] (const t8gui_element_data &d) { return d.name == field; });
+    data.gradient
+      = t8gui_element_data_gradient (source, *found, criterion.at ("value").get<std::string> () == "magnitude",
+                                     criterion.at ("component").get<int> ());
+  }
   data.per_point = from_object.scheme == t8gui_scheme_kind::subelement;
 
   t8_forest_t forest;

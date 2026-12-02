@@ -5,7 +5,7 @@
   import { app } from '../../state/app.svelte';
   import { elementId } from '../../api/payload';
 
-  type Criterion = 'sphere' | 'plane' | 'level_below' | 'random' | 'refine_all' | 'coarsen_all' | 'selection';
+  type Criterion = 'sphere' | 'plane' | 'level_below' | 'random' | 'refine_all' | 'coarsen_all' | 'selection' | 'gradient';
 
   const forestId = $derived((app.dialogContext.forest as number) ?? app.activeId ?? -1);
   const forest = $derived(app.object(forestId));
@@ -38,9 +38,33 @@
   let partition = $state(false);
   let resolve = $state(true);
   let working = $state(false);
+  let gradientField = $state(untrack(() => forest?.info.element_data?.[0]?.name ?? ''));
+  // A component index or 'magnitude' (the length of all components).
+  let gradientOf = $state('0');
+  let thresholdRefine = $state(0);
+  let thresholdCoarsen = $state(0);
+  suggestThresholds();
 
   function round(v: number) {
     return Math.round(v * 1e6) / 1e6;
+  }
+
+  const fields = $derived(forest?.info.element_data ?? []);
+  const gradientInfo = $derived(fields.find((f) => f.name === gradientField));
+
+  /** Thresholds around the average gradient: the spread of the values over the size of the mesh. */
+  function suggestThresholds() {
+    const info = untrack(() => forest?.info.element_data?.find((f) => f.name === gradientField));
+    if (!info) return;
+    const component = info.range[Number(gradientOf)];
+    const spread =
+      gradientOf === 'magnitude'
+        ? Math.hypot(...info.range.map((r) => (r ? Math.max(Math.abs(r[0]), Math.abs(r[1])) : 0)))
+        : component
+          ? component[1] - component[0]
+          : 0;
+    thresholdRefine = Number((spread / (extent || 1)).toPrecision(2));
+    thresholdCoarsen = Number((thresholdRefine / 4).toPrecision(2));
   }
 
   const geometric = $derived(criterion === 'sphere' || criterion === 'plane');
@@ -81,6 +105,16 @@
       case 'coarsen_all':
         c = { type: 'all', action: 'coarsen' };
         break;
+      case 'gradient':
+        c = {
+          type: 'gradient',
+          field: gradientField,
+          value: gradientOf === 'magnitude' ? 'magnitude' : 'component',
+          component: gradientOf === 'magnitude' ? 0 : Number(gradientOf),
+          threshold_coarsen: thresholdCoarsen,
+          threshold_refine: thresholdRefine,
+        };
+        break;
       default:
         c = { type: 'selection', action: selectionAction, elements: mesh ? app.selection.cells.map((cell) => elementId(mesh, cell)) : app.selection.cells };
     }
@@ -110,6 +144,7 @@
       <option value="refine_all">Refine everything once</option>
       <option value="coarsen_all">Coarsen everything once</option>
       <option value="selection" disabled={!selectionHere}>Selected elements{selectionHere ? ` (${app.selection.cells.length})` : ''}</option>
+      <option value="gradient" disabled={!data}>Gradient of element data{data ? '' : ' (the forest has none)'}</option>
     </select>
   </label>
 
@@ -137,6 +172,34 @@
     <label class="field"><span>Probability</span><input type="number" min="0" max="1" step="0.05" bind:value={probability} /></label>
     <label class="field"><span>Seed</span><input type="number" step="1" bind:value={seed} /></label>
     <p class="muted small">The choice depends only on the seed and the element id, so it is the same on any number of processes.</p>
+  {:else if criterion === 'gradient'}
+    <label class="field">
+      <span>Field</span>
+      <select
+        bind:value={gradientField}
+        onchange={() => {
+          gradientOf = '0';
+          suggestThresholds();
+        }}
+      >
+        {#each fields as f (f.name)}<option value={f.name}>{f.name}</option>{/each}
+      </select>
+    </label>
+    {#if (gradientInfo?.components ?? 1) > 1}
+      <label class="field">
+        <span>Of</span>
+        <select bind:value={gradientOf} onchange={suggestThresholds}>
+          {#each { length: gradientInfo?.components ?? 1 } as _, i (i)}<option value={String(i)}>component {i}</option>{/each}
+          <option value="magnitude">magnitude (length of the vector)</option>
+        </select>
+      </label>
+    {/if}
+    <label class="field"><span>Refine above</span><input type="number" min="0" step="any" bind:value={thresholdRefine} /></label>
+    <label class="field"><span>Coarsen below</span><input type="number" min="0" step="any" bind:value={thresholdCoarsen} /></label>
+    <p class="muted small">
+      The gradient of an element is the largest difference of the values to a face neighbor divided by the distance of their centroids. Elements above the refine threshold are refined;
+      a family is coarsened if the gradients of all its elements are below the coarsen threshold.
+    </p>
   {:else if criterion === 'selection'}
     <label class="field">
       <span>Action</span>

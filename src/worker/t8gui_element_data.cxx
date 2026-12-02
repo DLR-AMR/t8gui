@@ -23,6 +23,7 @@
 #include <t8_forest/t8_forest_geometrical.h>
 #include <t8_forest/t8_forest_iterate.h>
 #include <t8_forest/t8_forest_partition.h>
+#include <t8_vector/t8_vec.h>
 
 #include <algorithm>
 #include <cmath>
@@ -498,4 +499,80 @@ t8gui_element_data_ghosts (t8_forest_t forest, const t8gui_element_data &field)
   sc_array_init_data (&array, values.data (), sizeof (double) * m, num_local + num_ghosts);
   t8_forest_ghost_exchange_data (forest, &array);
   return std::vector<double> (values.begin () + static_cast<std::ptrdiff_t> (m * num_local), values.end ());
+}
+
+std::vector<double>
+t8gui_element_data_gradient (t8_forest_t forest, const t8gui_element_data &field, bool magnitude, int component)
+{
+  const size_t m = static_cast<size_t> (field.components);
+  const t8_locidx_t num_local = t8_forest_get_local_num_leaf_elements (forest);
+  t8gui_element_data value;
+  value.name = field.name;
+  t8gui_element_data centroids;
+  centroids.name = "centroids";
+  centroids.components = 3;
+  value.values.reserve (static_cast<size_t> (num_local));
+  centroids.values.resize (3 * static_cast<size_t> (num_local));
+  const t8_locidx_t num_trees = t8_forest_get_num_local_trees (forest);
+  for (t8_locidx_t itree = 0, index = 0; itree < num_trees; ++itree) {
+    const t8_locidx_t num_elements = t8_forest_get_tree_num_leaf_elements (forest, itree);
+    for (t8_locidx_t ielem = 0; ielem < num_elements; ++ielem, ++index) {
+      const double *u = &field.values[m * static_cast<size_t> (index)];
+      double v = u[component];
+      if (magnitude) {
+        v = 0;
+        for (size_t c = 0; c < m; ++c) {
+          v += u[c] * u[c];
+        }
+        v = std::sqrt (v);
+      }
+      value.values.push_back (v);
+      t8_forest_element_centroid (forest, itree, t8_forest_get_leaf_element_in_tree (forest, itree, ielem),
+                                  &centroids.values[3 * static_cast<size_t> (index)]);
+    }
+  }
+  /* Neighbors on other processes are ghosts: their centroids come along with their values. */
+  const std::vector<double> ghost_values = t8gui_element_data_ghosts (forest, value);
+  const std::vector<double> ghost_centroids = t8gui_element_data_ghosts (forest, centroids);
+
+  const t8_scheme *scheme = t8_forest_get_scheme (forest);
+  std::vector<double> gradient (static_cast<size_t> (num_local), 0.0);
+  for (t8_locidx_t itree = 0, index = 0; itree < num_trees; ++itree) {
+    const t8_eclass_t tree_class = t8_forest_get_tree_class (forest, itree);
+    const t8_locidx_t num_elements = t8_forest_get_tree_num_leaf_elements (forest, itree);
+    for (t8_locidx_t ielem = 0; ielem < num_elements; ++ielem, ++index) {
+      const t8_element_t *element = t8_forest_get_leaf_element_in_tree (forest, itree, ielem);
+      const double *x = &centroids.values[3 * static_cast<size_t> (index)];
+      const double u = value.values[static_cast<size_t> (index)];
+      double max_quotient = 0;
+      const int num_faces = scheme->element_get_num_faces (tree_class, element);
+      for (int face = 0; face < num_faces; ++face) {
+        const t8_element_t **neighbor_leaves = nullptr;
+        int *dual_faces = nullptr;
+        int num_neighbors = 0;
+        t8_locidx_t *element_indices = nullptr;
+        t8_eclass_t neighbor_class;
+        t8_forest_leaf_face_neighbors (forest, itree, element, &neighbor_leaves, face, &dual_faces, &num_neighbors,
+                                       &element_indices, &neighbor_class);
+        for (int n = 0; n < num_neighbors; ++n) {
+          const t8_locidx_t neighbor = element_indices[n];
+          const bool ghost = neighbor >= num_local;
+          const size_t k = static_cast<size_t> (ghost ? neighbor - num_local : neighbor);
+          const double u_n = ghost ? ghost_values[k] : value.values[k];
+          const double *x_n = ghost ? &ghost_centroids[3 * k] : &centroids.values[3 * k];
+          const double distance = t8_dist (x, x_n);
+          if (distance > 0) {
+            max_quotient = std::max (max_quotient, std::fabs (u_n - u) / distance);
+          }
+        }
+        if (num_neighbors > 0) {
+          T8_FREE (neighbor_leaves);
+          T8_FREE (dual_faces);
+          T8_FREE (element_indices);
+        }
+      }
+      gradient[static_cast<size_t> (index)] = max_quotient;
+    }
+  }
+  return gradient;
 }
