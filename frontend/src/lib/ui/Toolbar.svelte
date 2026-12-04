@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Bug,
+    Database,
     Download,
     FolderOpen,
     Info,
@@ -100,6 +101,9 @@
     </button>
     <button class="icon-btn" disabled={!plainForest} onclick={() => quickFilter('forest.balance')} use:tooltip={{ label: '2:1 balance the forest', disabledReason: subelementReason ?? select('a forest') }}>
       <ActionIcon name="balance" />
+    </button>
+    <button class="icon-btn" disabled={!isForest} onclick={() => app.openDialog('elementData', { forest: active?.id })} use:tooltip={{ label: 'Add data to the elements…', disabledReason: select('a forest') }}>
+      <Database size={16} />
     </button>
   </div>
 
