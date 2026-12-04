@@ -77,5 +77,16 @@
   {"id": 76, "cmd": "cmesh.example", "args": {"example": "hypercube", "params": {"eclass": "line"}}},
   {"id": 77, "cmd": "forest.uniform", "args": {"cmesh": 34, "level": 1}},
   {"id": 78, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "vortex", "params": {}}},
-  {"id": 79, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "source", "params": {}}}
+  {"id": 79, "cmd": "forest.add_data", "args": {"forest": 35, "name": "v", "kind": "source", "params": {}}},
+  {"id": 80, "cmd": "forest.add_data", "args": {"forest": 29, "name": "x", "kind": "linear", "params": {"a": 1}}},
+  {"id": 81, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "x", "threshold_coarsen": 0.5, "threshold_refine": 0.5}}},
+  {"id": 82, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "x", "threshold_coarsen": 2, "threshold_refine": 3}}},
+  {"id": 83, "cmd": "forest.add_data", "args": {"forest": 29, "name": "h", "kind": "gaussian", "params": {"center_x": 0, "center_y": 0, "center_z": 0}}},
+  {"id": 84, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "h", "threshold_coarsen": 0.5, "threshold_refine": 1.5}}},
+  {"id": 85, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "v", "value": "magnitude", "threshold_coarsen": 1, "threshold_refine": 2}, "partition": true}},
+  {"id": 86, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "py", "component": 2, "threshold_coarsen": 0.1, "threshold_refine": 0.1}}},
+  {"id": 87, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "nope", "threshold_coarsen": 0, "threshold_refine": 1}}},
+  {"id": 88, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "x", "component": 1, "threshold_coarsen": 0, "threshold_refine": 1}}},
+  {"id": 89, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "x", "threshold_coarsen": 2, "threshold_refine": 1}}},
+  {"id": 90, "cmd": "forest.adapt", "args": {"forest": 29, "criterion": {"type": "gradient", "field": "x", "threshold_coarsen": 0, "threshold_refine": 1}, "recursive": true}}
 ]

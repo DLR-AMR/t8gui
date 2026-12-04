@@ -96,3 +96,10 @@ t8gui_element_data_partition (t8_forest_t from, t8_forest_t to, const std::vecto
  * t8_forest_ghost_exchange_data delivers them from their owners. Collective. */
 std::vector<double>
 t8gui_element_data_ghosts (t8_forest_t forest, const t8gui_element_data &field);
+
+/** The absolute gradient of \a field on each local leaf of \a forest: the largest difference quotient
+ * |u_N - u_E| / |centroid_N - centroid_E| over all face neighbors N of the element E (0 without neighbors). u is the
+ * component \a component of the field, or the Euclidean length of all its components if \a magnitude. Needs a ghost
+ * layer on more than one process. Collective. */
+std::vector<double>
+t8gui_element_data_gradient (t8_forest_t forest, const t8gui_element_data &field, bool magnitude, int component);
